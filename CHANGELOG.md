@@ -147,6 +147,62 @@ middle number carries breaking changes and the last carries fixes.
   typed between off and that lowest one takes the lowest instead of
   failing the save, and a value below 0 is not taken. The belt's
   descriptions are in plainer words.
+- **Button boxes with a web password set**: a USB button box did nothing
+  once a web password was set. Its presses reached the controller the
+  way a browser's do, without the password, and every one was refused.
+  They now run inside the controller, and the password guards the
+  network only. The Pi's panel buttons run the same commands as the
+  page's, so a press the page would refuse is refused there too, with
+  the reason in the log.
+- **A settings file that cannot be read is never written over.** A
+  `rig.json` or `host.json` that is there but cannot be read (cut short
+  by a power loss, a hand edit gone wrong) was replaced by the next save
+  from the page. The save is now refused and says which file and why:
+  fix the file or move it away, then save again.
+- **Initialize applies the settings that wait for it.** A save that says
+  *re-initialize to apply* did not fully apply from the page until the
+  program was restarted: what the drives are sent at Initialize (an
+  axis's following error window among them) and whether a faulted drive
+  waits for Reset Fault kept the values from the program's start.
+  Initialize now applies them, from the page and from the Windows
+  window.
+- **A re-home that fails** (the stroke guard, a timeout) no longer sends
+  the axis off by the old home's offset. The hold that follows read the
+  axis's position one way and sent it out another, the old offset apart,
+  in a single step: a jump a drive refuses with a following error fault.
+  The axis now holds where it stands, and so does one stopped with Stop
+  Loop in the middle of a re-home.
+- **A drive in fault when homing starts**: its reset comes from one
+  place. Homing sent its own on top of the controller's, which cut each
+  reset pulse to half its length and gave up in half the time, and a
+  Home could reset a drive the controller had stopped resetting after
+  repeated faults. Homing now waits for the drive (its enable timeout
+  still ends the wait), and a drive that waits for Reset Fault keeps
+  waiting for it.
+- **Windows window**: Stop Loop stays available while an axis is homing,
+  as on the page, so a home that has stalled can be stopped without the
+  E-STOP. The E-STOP key shows the e-stop's real state: tripped from the
+  page or a button box it still read EMERGENCY STOP, and released from
+  elsewhere it still read ACTIVE. Switching simulation mode off no
+  longer swaps the axes for a single default axis.
+- **A hand-over of the bus**: a log line was written to the card just
+  before the first frame of a hand-over, inside the gap between frames
+  the drives time. It is written afterwards now. On our Pi the longest
+  gap at a hand-over measures 2.1 to 3.7 ms with no frame lost (2.2 to
+  4.0 before).
+- **A drive that drops off the bus and comes back** with the loop
+  running: where the drive has to be set up again, its sync signal is
+  now checked and given time to settle before the drive is asked to run,
+  as Initialize does. It used to be re-armed and asked in the same
+  breath, which these drives refuse. Not yet seen on a rig. What a
+  pulled EtherCAT cable showed on ours: the drives behind it came back
+  faulted, Reset Fault did not free every one, and Stop EtherCAT then
+  Initialize did. As far as we can tell that is not new in this version.
+  After a lost cable or drive, re-initialize.
+- **Haptics, the car's name** is no longer cut off. With three tags
+  beside it (a BeamNG car with its engine and type from the game) the
+  name got no room and only the tags showed. The name has the line to
+  itself now, and the tags sit under it.
 
 ## [0.9.10] - 2026-11-02
 
