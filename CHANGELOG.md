@@ -6,6 +6,8 @@ middle number carries breaking changes and the last carries fixes.
 
 ## [Unreleased]
 
+## [0.9.11] - 2026-12-06
+
 ### Added
 - **BeamNG.drive mod**: sends how fast the car moves forward and sideways
   (protocol 1.12, `velSurge` and `velSway`), for motion software that
