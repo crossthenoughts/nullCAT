@@ -21,6 +21,7 @@
 #include "HapticsRegistry.h"
 #include "DeviceStateLayer.h"   // NcxValues
 #include "GripLimitLearner.h"
+#include "SlideFromVelocity.h"
 #include "CarKey.h"
 #include <algorithm>
 #include <cmath>
@@ -85,9 +86,18 @@ struct LawsState
     double kerbCurbs = 0.0, kerbCurbsSec = 0.0;
     // Lateral slip: the per-wheel slip angle (or combined slip) smoothed,
     // and which source it is (0 none, 1 angle, 2 combined, 3 an angle from
-    // a slip speed) so a change of source starts the smoothing afresh.
+    // a slip speed, 4 the car's own slide from its velocity: rears only)
+    // so a change of source starts the smoothing afresh.
     double slipF[WHEEL_COUNT] = {};
     int    slipSrc = 0;
+    // The car's own slide (source 4): the rear axle's angle from the car's
+    // velocity and turn rate, and which way the sender counts the turn
+    // (learned; SlideFromVelocity.h). The sender's, not the car's: kept
+    // over a car change, started over with another game. And the way
+    // round the rears' limit was last fed on (0 = not fed yet): fed only
+    // once the way is known, started over if it turns.
+    SlideFromVelocity slideVel;
+    int    slideSenseFed = 0;
     // The water standing on the road, built up from the rain where the sim
     // sends rain but no wetness (0 dry .. 1 standing water).
     double waterFilm = 0.0;
@@ -161,8 +171,9 @@ struct LawsState
     int    latBaseMode = 0;    // the tile's baseline mode last cycle (leaving fixed starts the learning over)
     // Slip from the car's g (GripLimitLearner.h): each axle's sideways
     // limit (0 front, 1 rear) for each lateral source in its own units (1
-    // the sim's slip angle and 3 an angle from a slip speed, in degrees; 2
-    // a combined slip), so a moment on another source keeps what this one
+    // the sim's slip angle, 3 an angle from a slip speed and 4 the car's
+    // own slide, in degrees, the last for the rears alone; 2 a combined
+    // slip), so a moment on another source keeps what this one
     // learned (Assetto Corsa sends both an angle and a combined slip, and a
     // reset on every change lost a learned car within minutes on the
     // replays); gripSrc the source last in use; the fronts' braking limit
@@ -173,17 +184,19 @@ struct LawsState
     // whether the sim has sent the g and turn rate at all; the lateral
     // slide's onset, full point and limit in use (beside them); the lock
     // onset in force (for the tile).
-    GripLimitLearner gripLat[3][2] = { { GripLimitLearner::angle(),    GripLimitLearner::angle() },
-                                       { GripLimitLearner::combined(), GripLimitLearner::combined() },
-                                       { GripLimitLearner::angle(),    GripLimitLearner::angle() } };
+    static constexpr int LAT_SOURCES = 4;
+    GripLimitLearner gripLat[LAT_SOURCES][2] = { { GripLimitLearner::angle(),    GripLimitLearner::angle() },
+                                                 { GripLimitLearner::combined(), GripLimitLearner::combined() },
+                                                 { GripLimitLearner::angle(),    GripLimitLearner::angle() },
+                                                 { GripLimitLearner::angle(),    GripLimitLearner::angle() } };
     GripLimitLearner gripLon = GripLimitLearner::ratio();
     int    gripSrc = 0;
     double gripAyG = 0.0, gripAxG = 0.0;
     bool   gripAySeen = false, gripAxSeen = false;
     bool   gripGSent = false;
     double gripTurnSec = 0.0, gripTurnOkSec = 0.0;
-    double gripOnUse[3][2] = {}, gripPkUse[3][2] = {};   // the learned way's onset and full slide per source and axle, eased (0 = none yet: set at once)
-    double gripBlend[3][2] = {};                         // ...and how far it plays over the tile's onset % and peak deg (0 .. 1)
+    double gripOnUse[LAT_SOURCES][2] = {}, gripPkUse[LAT_SOURCES][2] = {};   // the learned way's onset and full slide per source and axle, eased (0 = none yet: set at once)
+    double gripBlend[LAT_SOURCES][2] = {};                                   // ...and how far it plays over the tile's onset % and peak deg (0 .. 1)
     double gripUse[2] = {}, gripWeight[2] = {};          // the limit in use for the source in use, and the weight of the learned one in it (the tile)
     double gripLockBlend = 0.0;
     double gripLockOnset = 0.0;
@@ -203,6 +216,17 @@ inline void forgetGripSlipSpeed(LawsState& st)
     st.gripBlend[2][0] = st.gripBlend[2][1] = 0.0;
 }
 
+// The car's own slide's limits start over (its angles were worked out
+// with the turn rate counted one way: counted the other way they are
+// other angles).
+inline void forgetGripCarSlide(LawsState& st)
+{
+    st.gripLat[3][0] = st.gripLat[3][1] = GripLimitLearner::angle();
+    st.gripOnUse[3][0] = st.gripOnUse[3][1] = st.gripPkUse[3][0] = st.gripPkUse[3][1] = 0.0;
+    st.gripBlend[3][0] = st.gripBlend[3][1] = 0.0;
+    st.slideSenseFed = 0;
+}
+
 // The Lateral tile's straight-line baseline starts over: its relearn
 // button, and a new car.
 inline void relearnLatBase(LawsState& st)
@@ -210,6 +234,17 @@ inline void relearnLatBase(LawsState& st)
     for (int w = 0; w < WHEEL_COUNT; ++w) st.latRaw[w] = st.latBase[w] = st.latAngle[w] = st.latCreep[w] = 0.0;
     st.latBaseSec = 0.0;
     forgetGripSlipSpeed(st);
+}
+
+// The Lateral tile's relearn button: the baseline as above, and for the
+// car's own slide which way the sender counts its turn rate, with the
+// limits learned on it (the way out of a sense learned wrong, short of
+// another game).
+inline void relearnLateral(LawsState& st)
+{
+    relearnLatBase(st);
+    st.slideVel = SlideFromVelocity{};
+    forgetGripCarSlide(st);
 }
 
 // A different car: everything learned or remembered about the last one
@@ -234,6 +269,9 @@ inline void newCar(LawsState& st)
     fresh.speedSeen    = st.speedSeen;
     fresh.lastPitch    = st.lastPitch;    fresh.lastRoll = st.lastRoll; fresh.anglesSeen = st.anglesSeen;
     fresh.latBaseMode  = st.latBaseMode;
+    // (which way the sender counts its turn rate is the sender's, not the
+    // car's: it starts over with another game, below)
+    fresh.slideVel     = st.slideVel;
     st = fresh;
 }
 
@@ -543,7 +581,8 @@ inline double gripLatWeight(const LawsState& st, int axle)
 }
 inline double gripLatSec(const LawsState& st)
 {
-    return (st.gripSrc > 0) ? st.gripLat[st.gripSrc - 1][0].fedSec : 0.0;
+    // (the fronts' seconds; the rears' for the car's own slide, which feeds the rears alone)
+    return (st.gripSrc > 0) ? st.gripLat[st.gripSrc - 1][st.gripSrc == 4 ? 1 : 0].fedSec : 0.0;
 }
 
 // A surface class as sent (any finite number): clamped to the table before
@@ -675,6 +714,21 @@ inline void driveLaws(Layer& L, LawsState& st, const NcxValues& in, double dtSec
         }
     }
 
+    // Another game: what was learned about its sender's conventions starts
+    // over, whether or not the sender names a car (one that names the game
+    // alone, or whose car id comes without a name, changes game too). The
+    // game is kept while a frame has none.
+    if (live && v.game[0] != '\0')
+    {
+        if (st.lastGame[0] != '\0' && std::strncmp(v.game, st.lastGame, NCY_STR_LEN) != 0)
+        {
+            L.newGame();
+            st.slideVel = SlideFromVelocity{};   // ...the way it counts its turn rate among them,
+            forgetGripCarSlide(st);              // and the limits learned on it
+        }
+        std::memcpy(st.lastGame, v.game, NCY_STR_LEN);
+        st.lastGame[NCY_STR_LEN - 1] = '\0';
+    }
     // A different car: what was learned about the last one starts over.
     if (live && v.car[0] != '\0')
     {
@@ -693,14 +747,6 @@ inline void driveLaws(Layer& L, LawsState& st, const NcxValues& in, double dtSec
         {
             std::memcpy(st.lastCarId, v.carId, NCY_STR_LEN);
             st.lastCarId[NCY_STR_LEN - 1] = '\0';
-        }
-        // The game is kept the same way while a frame has none. Another
-        // game: what was learned about its sender's conventions starts over.
-        if (v.game[0] != '\0')
-        {
-            if (st.lastGame[0] != '\0' && std::strncmp(v.game, st.lastGame, NCY_STR_LEN) != 0) L.newGame();
-            std::memcpy(st.lastGame, v.game, NCY_STR_LEN);
-            st.lastGame[NCY_STR_LEN - 1] = '\0';
         }
         st.carSeen = true;
         st.carKey  = carIdentityKey(st.lastGame, st.lastCar, st.lastCarId);
@@ -997,6 +1043,10 @@ inline void driveLaws(Layer& L, LawsState& st, const NcxValues& in, double dtSec
                     if (baseKnown ? st.latRaw[w] - st.latBase[w] > kRollMaxSlipDeg : st.latRaw[w] > kRollPreBaseSlipDeg)
                         cruising = false;
             }
+            // ...and where it is the car's own slide, the rears' angle as
+            // last played: a car going sideways is not cruising either.
+            if (cruising && st.slipSrc == 4 && std::max(st.slipF[WheelRL], st.slipF[WheelRR]) > kRollMaxSlipDeg)
+                cruising = false;
             // Engine braking: the driven axle (the one found running ahead
             // under full throttle) turns slower than the road; it neither
             // learns nor counts as disagreeing.
@@ -1318,14 +1368,40 @@ inline void driveLaws(Layer& L, LawsState& st, const NcxValues& in, double dtSec
             const double peakC  = std::max(1.0, L.fxParams(FxType::Skid).peakPct);
             const double onsetC = onsetFrac * peakC;
             const double single = mag(NcxValues::Skid, FxType::Skid);
-            // 1 the sim's slip angle, 3 the angle from a slip speed (both deg),
-            // 2 a combined slip (peak %), 0 the single skid channel.
-            const int src = perWheel ? 1 : fromSpeed ? 3 : combined ? 2 : 0;
-            const bool angled = (src == 1 || src == 3);
+            // The car's own slide (SlideFromVelocity.h), last of all: where
+            // the sim sends no tyre slip of any kind, the single skid channel
+            // included (DiRT Rally, Richard Burns Rally, iRacing), the rear
+            // axle's angle from the car's velocity and turn rate. The rears
+            // alone: the fronts' angle needs the steering, which no sender
+            // gives, so they play nothing and learn nothing from it.
+            // Only with a road speed that can be trusted: while it is held
+            // back after a jump (above), a game that plays from a slip speed
+            // must not read as this source for that half second, and the
+            // jump's frames teach nothing.
+            const bool fromCar = !perWheel && !fromSpeed && !combined && live && !v.have[NcxValues::Skid]
+                                 && v.have[NcxValues::SpeedKmh]
+                                 && v.have[NcxValues::VelSurge] && v.have[NcxValues::VelSway] && v.have[NcxValues::YawRate];
+            const double carDeg = fromCar
+                ? st.slideVel.update(v.val[NcxValues::VelSurge], v.val[NcxValues::VelSway], v.val[NcxValues::YawRate],
+                                     v.have[NcxValues::Wheelbase] ? v.val[NcxValues::Wheelbase] : 0.0, dtSec)
+                : 0.0;
+            // The rears' limit is learned on angles worked out one way
+            // round: the sense turned over, the limit starts over.
+            if (fromCar && st.slideVel.turnSense() != 0)
+            {
+                if (st.slideSenseFed != 0 && st.slideSenseFed != st.slideVel.turnSense()) forgetGripCarSlide(st);
+                st.slideSenseFed = st.slideVel.turnSense();
+            }
+            // 1 the sim's slip angle, 3 the angle from a slip speed, 4 the
+            // car's own slide (all deg), 2 a combined slip (peak %), 0 the
+            // single skid channel.
+            const int src = perWheel ? 1 : fromSpeed ? 3 : combined ? 2 : fromCar ? 4 : 0;
+            const bool angled = (src == 1 || src == 3 || src == 4);
             double in[WHEEL_COUNT] = {};
             for (int w = 0; w < WHEEL_COUNT; ++w)
                 in[w] = (src == 1) ? std::fabs(v.val[NcxValues::SlipAngleFL + w])
                       : (src == 3) ? std::max(0.0, st.latRaw[w] - st.latBase[w])
+                      : (src == 4) ? ((w == WheelRL || w == WheelRR) ? carDeg : 0.0)
                       : (src == 2) ? std::fabs(v.val[NcxValues::WheelSlipFL + w]) : 0.0;
             const double smA = (sp.smoothHz > 0.0) ? 1.0 - std::exp(-2.0 * wavesynth::kPi * sp.smoothHz * dtSec) : 1.0;
             if (src != st.slipSrc)
@@ -1396,7 +1472,8 @@ inline void driveLaws(Layer& L, LawsState& st, const NcxValues& in, double dtSec
             // An angle from a slip speed fades in with road speed (below
             // walking-pace speeds a slow car's sideways part is mostly
             // noise: a GTP played 75 % of its time at 5 to 30 km/h as a slide).
-            const double latFade = (src == 3)
+            // So does the car's own slide: an angle from two speeds too.
+            const double latFade = (src == 3 || src == 4)
                 ? std::max(0.0, std::min(1.0, (speed - kLatFadeFromKmh) / (kLatFadeFullKmh - kLatFadeFromKmh))) : 1.0;
             for (int w = 0; w < WHEEL_COUNT; ++w)
             {
@@ -1497,13 +1574,18 @@ inline void driveLaws(Layer& L, LawsState& st, const NcxValues& in, double dtSec
                         if (std::fabs(st.gripAyG * kGripG / turn - 1.0) <= kGripTurnTol) st.gripTurnOkSec += dtSec;
                     }
                     const bool baseKnown = src != 3 || st.latBaseSec >= kLatBaseLearnSec || baseMode == 2;
-                    bool fit = gMoving && gripTurnOk(st) && src != 0 && baseKnown && !preview && speed > kGripMinKmh
+                    // The car's own slide: only once the way the sender counts
+                    // its turn rate is known (before, the angle reads short:
+                    // cornering g would land in bins far too low).
+                    const bool senseKnown = src != 4 || st.slideVel.turnSense() != 0;
+                    bool fit = gMoving && gripTurnOk(st) && src != 0 && baseKnown && senseKnown && !preview && speed > kGripMinKmh
                             && !(v.have[NcxValues::BrakePct] && v.val[NcxValues::BrakePct] > kGripMaxBrk)
                             && std::fabs(v.val[NcxValues::AccSurge]) < kGripMaxSurgeG * kGripG
                             && std::fabs(ay - turn) <= kGripSteadyShare * ay + kGripSteadyG * kGripG;
                     for (int w = 0; w < WHEEL_COUNT && fit; ++w) fit = !st.air[w];
                     if (fit)
                     {
+                        // (the car's own slide gives the fronts no angle: an angle of 0 feeds nothing)
                         st.gripLat[src - 1][0].add(std::max(st.slipF[WheelFL], st.slipF[WheelFR]), st.gripAyG, dtSec);
                         st.gripLat[src - 1][1].add(std::max(st.slipF[WheelRL], st.slipF[WheelRR]), st.gripAyG, dtSec);
                     }

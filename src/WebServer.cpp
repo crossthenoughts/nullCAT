@@ -571,6 +571,7 @@ std::string WebServer::buildStatusJson() const
         s += "\"hapAbs\":{\"flag\":" + jsonBool(ms.hapAbsFlag) + ",\"wheels\":" + jsonBool(ms.hapAbsWheels)
            + ",\"hz\":" + jsonDouble(ms.hapAbsWheelHz, 1) + ",\"seen\":" + jsonBool(ms.hapAbsFlagSeen) + "},";
         s += "\"hapLatBaseSec\":" + jsonDouble(ms.hapLatBaseSec, 1) + ",\"hapLatSrc\":" + std::to_string(ms.hapLatSrc)
+           + ",\"hapLatSense\":" + std::to_string(ms.hapLatSense)
            + ",\"hapLatMode\":" + std::to_string(ms.hapLatMode) + ",\"hapLatLearned\":" + jsonBool(ms.hapLatLearned) + ","
            + "\"hapGrip\":{\"f\":" + jsonDouble(ms.hapGripLat[0], 2) + ",\"r\":" + jsonDouble(ms.hapGripLat[1], 2)
            + ",\"sec\":" + jsonDouble(ms.hapGripSec, 0) + ",\"wf\":" + jsonDouble(ms.hapGripW[0], 2) + ",\"wr\":" + jsonDouble(ms.hapGripW[1], 2) + ",\"src\":" + std::to_string(ms.hapGripSrc)

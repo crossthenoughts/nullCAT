@@ -5390,6 +5390,264 @@ int main()
         check(L.roadModel().learnedRollSign() == -1 && L.roadModel().learnedPitchSign() == 1, "I-33 chassis signs: ...and has them 20 s on");
     }
 
+    // ---- I-34: the car's own slide (Lateral slip's last source) ----
+    // A game that sends no tyre slip at all: the rears play the rear axle's
+    // angle worked out from the car's velocity and turn rate
+    // (SlideFromVelocity.h; its own checks are TestSlideFromVelocity). The
+    // tile: peak 7 deg, onset 60 % (4.2 deg), straight up, no smoothing,
+    // learn onset off. The car: a left turn at 100 km/h and 0.4 rad/s, the
+    // rears sliding out by the angle given; its sender counts the turn rate
+    // clockwise, as the senders in use do. Breaks with the source removed,
+    // played on the fronts, put ahead of a tyre slip channel, its turn share
+    // or its fade at low speed dropped, one of its four channels not asked
+    // for, the sent wheelbase not used, the rears' limit fed before the
+    // sender's sense is known or kept when it turns, the sense lost with the
+    // car, kept into another game (named with a car or without), or left
+    // standing by the relearn button.
+    {
+        using haptics::FxType;
+        const double dt = 0.002, D = 180.0 / 3.14159265358979323846;
+        const double arm = SlideFromVelocity::armM(0.0), turnL = 0.4;
+        haptics::Layer L; haptics::LawsState st;
+        haptics::EffectParams p; p.ampPct = 50.0; p.routes[0] = { 0, 1.0 };
+        haptics::SlipParams lat{ 1.0, 25.0, 1.0, 11.0, 7.0, 60.0, 0.0, 0.0, 8.0 };
+        lat.learn = 0.0;
+        L.configureFx(FxType::Skid, p); L.configureSlip(FxType::Skid, lat);
+        NcxValues v{}; v.fresh = true;
+        std::strncpy(v.game, "Game A", NCY_STR_LEN - 1);
+        std::strncpy(v.car, "Car A", NCY_STR_LEN - 1);
+        auto set = [&](int t, double x) { v.have[t] = true; v.val[t] = x; };
+        double kmh = 100.0;
+        double yawSign = -1.0;   // the sender counts its turn rate clockwise (+1: to the left)
+        double armNow = arm;     // the car's own arm (half its wheelbase)
+        int tick = 0;   // (a live sender never repeats a float exactly)
+        auto hold = [&](double deg, double secs)
+        {
+            const double vx = kmh / 3.6;
+            for (int i = 0; i < static_cast<int>(secs / dt + 0.5); ++i)
+            {
+                const double hair = (++tick & 1) ? 1e-6 : 0.0;
+                set(NcxValues::SpeedKmh, kmh);
+                set(NcxValues::VelSurge, vx);
+                set(NcxValues::VelSway, turnL * armNow - vx * std::tan(deg / D) + hair);
+                set(NcxValues::YawRate, yawSign * turnL * D);
+                set(NcxValues::AccSway, vx * turnL + 100.0 * hair);   // the g its turning gives
+                set(NcxValues::AccSurge, 0.0);
+                haptics::driveLaws(L, st, v, dt); L.step(dt);
+            }
+        };
+        auto lvl = [&](int w) { return L.slipWheelLevel(FxType::Skid, w); };
+        auto rears  = [&]() { return std::min(lvl(WheelRL), lvl(WheelRR)); };
+        auto fronts = [&]() { return std::max(lvl(WheelFL), lvl(WheelFR)); };
+
+        hold(12.0, 1.5);
+        check(st.slipSrc == 4, "I-34 no tyre slip sent, the car's velocity and turn rate are: the car's own slide is the source");
+        check(st.slideVel.turnSense() == -1, "I-34 a second and a half of a slide: the sender is known to count its turn rate to the right");
+        hold(7.0, 0.3);
+        check(rears() > 0.95 && fronts() < 0.01, "I-34 a 7 deg rear slide (peak deg): the rears at full, the fronts silent");
+        check(std::fabs(st.latAngle[WheelRL] - 7.0) < 0.05 && st.latAngle[WheelFL] == 0.0, "I-34 ...the rears' angle reads 7 deg, the fronts' nothing");
+        hold(5.6, 0.3);
+        check(std::fabs(rears() - 0.5) < 0.05, "I-34 5.6 deg: halfway from the onset (4.2) to peak deg (7)");
+        hold(0.0, 0.3);
+        check(rears() < 0.01 && fronts() < 0.01 && st.latAngle[WheelRL] < 0.05, "I-34 turning without sliding: nothing, and the angle reads 0 (the turn's own share taken off)");
+
+        // The order: any tyre slip channel wins, the single skid channel at
+        // zero included; without the turn rate there is no angle.
+        set(NcxValues::Skid, 0.0); hold(12.0, 0.3);
+        check(st.slipSrc == 0 && rears() < 0.01, "I-34 a skid channel sent (at 0): it is the source, the car's own slide is not used");
+        v.have[NcxValues::Skid] = false; hold(12.0, 0.3);
+        check(st.slipSrc == 4 && rears() > 0.95, "I-34 ...gone again: the car's own slide plays");
+        for (int w = 0; w < 4; ++w) set(NcxValues::SlipAngleFL + w, 0.0);
+        hold(12.0, 0.3);
+        check(st.slipSrc == 1 && rears() < 0.01, "I-34 the sim's own slip angles (at 0) win over it");
+        for (int w = 0; w < 4; ++w) v.have[NcxValues::SlipAngleFL + w] = false;
+        for (int w = 0; w < 4; ++w) set(NcxValues::WheelSlipFL + w, 0.0);
+        hold(12.0, 0.3);
+        check(st.slipSrc == 2 && rears() < 0.01, "I-34 a combined slip per wheel (at 0) wins over it");
+        for (int w = 0; w < 4; ++w) { v.have[NcxValues::WheelSlipFL + w] = false; set(NcxValues::SlipSpeedFL + w, 0.0); }
+        hold(12.0, 0.3);
+        check(st.slipSrc == 3 && rears() < 0.01, "I-34 a slip speed per wheel (at 0) wins over it");
+        for (int w = 0; w < 4; ++w) v.have[NcxValues::SlipSpeedFL + w] = false;
+        // It needs all four of its channels: with any one not sent there is
+        // no angle, nothing plays, and it is not the source (the road speed
+        // too: a game that plays from a slip speed loses it for half a
+        // second after a jump, and must not read as this source meanwhile).
+        for (int gone : { static_cast<int>(NcxValues::YawRate), static_cast<int>(NcxValues::VelSurge),
+                          static_cast<int>(NcxValues::VelSway), static_cast<int>(NcxValues::SpeedKmh) })
+        {
+            hold(12.0, 0.3);
+            const bool was = st.slipSrc == 4 && rears() > 0.95;
+            const double votesBefore = st.slideVel.voteSec;
+            st.slideVel.voteSec = -2.0;   // (off its cap, so a vote either way would show)
+            // (hold() sends every channel every cycle: these by hand)
+            v.have[gone] = false;
+            const int other = (gone == NcxValues::VelSway) ? NcxValues::VelSurge : NcxValues::VelSway;
+            for (int i = 0; i < 150; ++i) { v.val[other] += (i & 1) ? 1e-6 : -1e-6; haptics::driveLaws(L, st, v, dt); L.step(dt); }
+            check(was && st.slipSrc == 0 && rears() < 0.01 && st.slideVel.voteSec == -2.0,
+                  gone == NcxValues::YawRate ? "I-34 no turn rate sent: not the source, nothing plays, no vote"
+                  : gone == NcxValues::VelSurge ? "I-34 no forward velocity sent: not the source, nothing plays, no vote"
+                  : gone == NcxValues::VelSway ? "I-34 no sideways velocity sent: not the source, nothing plays, no vote"
+                  : "I-34 no road speed (held back after a jump): not the source, nothing plays, no vote");
+            st.slideVel.voteSec = votesBefore;
+        }
+        // The wheelbase, where the sender gives one: the arm is half of it.
+        // A car of 3.2 m on rails reads 0; taken as 2.7 m it would read 0.2 deg.
+        armNow = 1.6; set(NcxValues::Wheelbase, 3.2);
+        hold(0.0, 0.5);
+        check(st.slipSrc == 4 && st.latAngle[WheelRL] < 0.05, "I-34 a wheelbase of 3.2 m sent: its car on rails reads 0 deg");
+        v.have[NcxValues::Wheelbase] = false;
+        hold(0.0, 0.5);
+        check(st.latAngle[WheelRL] > 0.15, "I-34 ...the same car with none sent reads the difference (0.2 deg)");
+        armNow = arm;
+
+        // The stream away and back: everything fades, the learned way is kept.
+        hold(7.0, 0.3);
+        const double votes = st.slideVel.voteSec;
+        v.fresh = false;
+        for (int i = 0; i < 500; ++i) { haptics::driveLaws(L, st, v, dt); L.step(dt); }
+        check(rears() < 0.01 && st.slipSrc == 0, "I-34 the stream away for a second: the slide fades out");
+        check(st.slideVel.voteSec == votes, "I-34 ...and the way the sender counts its turn rate is kept");
+        v.fresh = true; hold(7.0, 0.3);
+        check(rears() > 0.95, "I-34 the stream back: a 7 deg slide at full again");
+
+        // Slow: an angle from two speeds fades out towards a standstill
+        // (held past the half second a jump in road speed is distrusted for).
+        kmh = 8.0; hold(30.0, 1.5);
+        check(rears() < 0.01, "I-34 at 8 km/h: nothing, however large the angle");
+        kmh = 30.0; hold(30.0, 1.5);
+        check(rears() > 0.95, "I-34 at 30 km/h: a 30 deg slide plays in full");
+        kmh = 100.0;
+
+        // The limit learner takes the rears' angle and nothing for the
+        // fronts; the tile's learning seconds are the rears'.
+        hold(3.0, 15.0);
+        check(haptics::gripTurnState(st) == 1 && st.gripLat[3][1].fedSec > 3.0, "I-34 steady corners: the rears' limit learner is fed");
+        check(st.gripLat[3][0].fedSec == 0.0, "I-34 ...the fronts' never (their angle is not known)");
+        check(haptics::gripLatSec(st) == st.gripLat[3][1].fedSec && st.gripSrc == 4, "I-34 ...and the tile's learning seconds are the rears'");
+
+        // The rolling factor (wheel speeds against the road speed) is not
+        // learned from a car going sideways.
+        for (int w = 0; w < 4; ++w) set(NcxValues::WheelSpeedFL + w, kmh / 3.6);
+        hold(12.0, 5.0);
+        const bool learnedSliding = st.rollKnown[WheelRL];
+        hold(0.0, 5.0);
+        check(!learnedSliding && st.rollKnown[WheelRL], "I-34 wheel speeds: no rolling factor from 5 s sideways, one from 5 s without a slide");
+        for (int w = 0; w < 4; ++w) v.have[NcxValues::WheelSpeedFL + w] = false;
+
+        // Another car in the same game: the way its sender counts the turn
+        // rate is the sender's and is kept, the rears' limit is the car's
+        // and starts over; a slide plays in full at once.
+        const double fedA = st.gripLat[3][1].fedSec;
+        std::strncpy(v.car, "Car B", NCY_STR_LEN - 1);
+        hold(0.0, 0.1);
+        check(st.slideVel.turnSense() == -1, "I-34 car B in the same game: the turn rate's sense is kept");
+        check(fedA > 3.0 && st.gripLat[3][1].fedSec < 0.2, "I-34 car B: ...the rears' limit starts over");
+        hold(7.0, 0.3);
+        check(rears() > 0.95, "I-34 car B: ...and a 7 deg slide plays in full at once");
+        // Another game: the sense starts over, a slide reads short until it
+        // is known again, then in full.
+        std::strncpy(v.game, "Game B", NCY_STR_LEN - 1);
+        hold(0.0, 0.1);
+        check(st.slideVel.turnSense() == 0 && st.slideVel.voteSec == 0.0, "I-34 another game: the turn rate's sense starts over");
+        // Until it is known nothing is fed to the rears' limit: steady
+        // corners with the rears at 2.5 deg (too little to vote) read short
+        // (0.3 deg), and their g would land in bins far too low. (12 s: the
+        // car is new, and its g has to be seen to match its turning first.)
+        hold(2.5, 12.0);
+        check(st.slideVel.turnSense() == 0 && haptics::gripTurnState(st) == 1 && st.gripLat[3][1].fedSec == 0.0,
+              "I-34 another game: the rears' limit is not fed while the sense is unknown");
+        hold(7.0, 0.3);
+        const double shortAt7 = rears();
+        check(shortAt7 > 0.05 && shortAt7 < 0.5, "I-34 another game: a 7 deg slide reads short until the sense is known (never long)");
+        hold(7.0, 1.0);
+        check(st.slideVel.turnSense() == -1 && rears() > 0.95, "I-34 another game: ...a second on it is known, and the slide is full");
+        hold(3.0, 3.0);
+        check(st.gripLat[3][1].fedSec > 2.0, "I-34 another game: ...and the rears' limit is fed from then on");
+        // The sense turning over (it was learned wrong, or the sender
+        // changed its ways): the limit learned on the old angles starts over.
+        st.gripLat[3][1].limit = 3.0;   // (as if learned)
+        yawSign = +1.0;
+        hold(12.0, 6.0);
+        check(st.slideVel.turnSense() == +1 && !st.gripLat[3][1].learned() && st.gripLat[3][1].fedSec < 2.0,
+              "I-34 the sense turned over: the rears' limit starts over");
+        // A game change that names no car (a sender that names the game
+        // alone): the sense starts over all the same.
+        v.car[0] = '\0'; v.carId[0] = '\0';
+        std::strncpy(v.game, "Game C", NCY_STR_LEN - 1);
+        hold(0.0, 0.1);
+        check(st.slideVel.turnSense() == 0 && st.slideVel.voteSec == 0.0, "I-34 another game with no car named: the sense starts over too");
+        // The tile's relearn button: the sense and the limit start over.
+        hold(12.0, 1.5);
+        st.gripLat[3][1].limit = 3.0;
+        const bool knownAgain = st.slideVel.turnSense() == +1;
+        haptics::relearnLateral(st);
+        check(knownAgain && st.slideVel.turnSense() == 0 && st.slideVel.voteSec == 0.0 && !st.gripLat[3][1].learned(),
+              "I-34 relearn: the turn rate's sense and the rears' limit start over");
+    }
+
+    // ---- I-34b: the tile as it ships (learn onset on) ----
+    // With learn onset on (the default) and nothing learned yet the rears
+    // slide from 80 % of peak deg over learned full x (7 / 2: from 2.8 deg)
+    // to full at peak deg, as on a sim's own slip angle, and never from the
+    // tile's onset % (here 0: the shipped 40 % of 7 deg is 2.8 too, by
+    // chance). Breaks with the source left out of the learned path.
+    {
+        using haptics::FxType;
+        const double dt = 0.002, D = 180.0 / 3.14159265358979323846;
+        const double arm = SlideFromVelocity::armM(0.0), turnL = 0.4, vx = 100.0 / 3.6;
+        haptics::Layer L; haptics::LawsState st;
+        haptics::EffectParams p; p.ampPct = 50.0; p.routes[0] = { 0, 1.0 };
+        haptics::SlipParams lat = haptics::effectInfo(haptics::Effect::Skid).slipDefaults;
+        lat.onsetPct = 0.0;
+        L.configureFx(FxType::Skid, p); L.configureSlip(FxType::Skid, lat);
+        NcxValues v{}; v.fresh = true;
+        auto set = [&](int t, double x) { v.have[t] = true; v.val[t] = x; };
+        int tick = 0;
+        auto hold = [&](double deg, double secs)
+        {
+            for (int i = 0; i < static_cast<int>(secs / dt + 0.5); ++i)
+            {
+                const double hair = (++tick & 1) ? 1e-6 : 0.0;
+                set(NcxValues::SpeedKmh, 100.0); set(NcxValues::VelSurge, vx);
+                set(NcxValues::VelSway, turnL * arm - vx * std::tan(deg / D) + hair);
+                set(NcxValues::YawRate, -turnL * D);
+                set(NcxValues::AccSway, vx * turnL + 100.0 * hair); set(NcxValues::AccSurge, 0.0);
+                haptics::driveLaws(L, st, v, dt); L.step(dt);
+            }
+            return std::min(L.slipWheelLevel(FxType::Skid, WheelRL), L.slipWheelLevel(FxType::Skid, WheelRR));
+        };
+        hold(12.0, 1.5);
+        check(lat.learn == 1.0 && lat.peak == 7.0 && st.slipSrc == 4 && st.slideVel.turnSense() == -1, "I-34b the shipped tile (learn onset on, peak 7 deg) on the car's own slide");
+        check(hold(2.0, 1.0) < 0.02, "I-34b learn onset on, nothing learned: 2 deg (under the preset's 2.8) is quiet, the tile's onset 0 or not");
+        check(hold(7.0, 1.0) > 0.9, "I-34b ...7 deg (peak deg) is a full slide");
+        check(std::max(L.slipWheelLevel(FxType::Skid, WheelFL), L.slipWheelLevel(FxType::Skid, WheelFR)) < 0.01, "I-34b ...and the fronts stay silent");
+    }
+
+    // ---- I-34c: the status carries the source and the sender's sense ----
+    // Through the controller: breaks with either status field not filled.
+    {
+        const double D = 180.0 / 3.14159265358979323846;
+        const double arm = SlideFromVelocity::armM(0.0), turnL = 0.4, vx = 100.0 / 3.6;
+        MotionController mc;
+        mc.configure(makeBeltConfig(50.0, 1.0));
+        mc.setEmergencyStop(false);
+        TelemetryData sd{};
+        sd.valid = true; sd.numPositions = 2; sd.positions[1] = 32767.0;
+        sd.packetType = TelemetryPacketType::Motion;
+        sd.numNcx = static_cast<int>(NcxValues::VelSway) + 1;
+        sd.ncxFresh = true;
+        const auto put = [&](int t, double x) { sd.ncxHave[t] = true; sd.ncx[t] = x; };
+        put(NcxValues::SpeedKmh, 100.0); put(NcxValues::VelSurge, vx); put(NcxValues::YawRate, -turnL * D);
+        check(mc.getMotionStatus().hapLatSrc == 0 && mc.getMotionStatus().hapLatSense == 0, "I-34c status before any stream: no source, no sense");
+        for (int i = 0; i < 4000; ++i)   // two seconds or more, whatever the controller's cycle
+        {
+            put(NcxValues::VelSway, turnL * arm - vx * std::tan(12.0 / D) + ((i & 1) ? 1e-6 : 0.0));
+            run(mc, sd, 1, 1);
+        }
+        check(mc.getMotionStatus().hapLatSrc == 4, "I-34c status: the lateral source is the car's own slide");
+        check(mc.getMotionStatus().hapLatSense == -1, "I-34c status: ...and the sender is known to count its turn rate to the right");
+    }
+
     std::printf("TestHapticsIntegration: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

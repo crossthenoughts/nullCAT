@@ -62,7 +62,8 @@ struct NcxTok
         EngLimitHz,                                             // the rev limiter's cuts a second
         CarType,                                                // 0 road, 1 cup / track, 2 GT / race, 3 open wheeler, 4 rally gravel, 5 rally tarmac
         // protocol 1.12: the car's own velocity, for motion software that
-        // reads a sender's line (a slide's angle); nullCAT does not use it
+        // reads a sender's line (a slide's angle), and for the Lateral slip
+        // tile in a game that sends no tyre slip (SlideFromVelocity.h)
         VelSurge, VelSway,                                      // m/s in the car's frame: forward above 0, to the left above 0
         TokenCount
     };

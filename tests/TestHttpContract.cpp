@@ -523,8 +523,8 @@ int main()
               && QJsonDocument::fromJson(QByteArray::fromStdString(st)).isObject(),
               "GET /api/status carries each tile's trigger count and seconds since (none yet) and the heights' rate, as valid JSON");
         check(has(post("/api/resetstats", "{}"), "\"ok\":true"), "POST /api/resetstats accepted (clears the haptic peaks too)");
-        check(has(st, "\"hapLatSrc\":") && has(st, "\"hapLatLearned\":") && has(st, "\"hapAbs\":{") && has(st, "\"record\":{"),
-              "GET /api/status carries the lateral source and baseline state, ABS's source and the recording");
+        check(has(st, "\"hapLatSrc\":") && has(st, "\"hapLatSense\":0") && has(st, "\"hapLatLearned\":") && has(st, "\"hapAbs\":{") && has(st, "\"record\":{"),
+              "GET /api/status carries the lateral source, its turn rate sense (none yet) and baseline state, ABS's source and the recording");
         check(has(post("/api/haptics/relearn", "{}"), "\"ok\":true"), "POST /api/haptics/relearn accepted (the lateral baseline starts over)");
         check(has(post("/api/haptics/fresh-tyres", "{}"), "\"ok\":true"), "POST /api/haptics/fresh-tyres accepted (flat spots and hot discs gone)");
     }

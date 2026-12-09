@@ -58,6 +58,7 @@ constexpr unsigned kParamCar = 1u << 0;
 
 // Channel entries name the NcxValues tokens a law needs. Syntax, read by
 // the web for its tick/cross chips: "a|b" = any of these satisfies it;
+// "a+b" = one alternative that needs every one of these;
 // a trailing '*' = any of the four wheel tokens of that group (slipAngle*
 // = slipAngleFL..RR); a leading '~' = optional (never shown as missing).
 struct EffectInfo
@@ -112,7 +113,7 @@ constexpr ParamSpec kTcParams[] = {             // TC: the cuts' surge
     { "spread", "spread",    0,   1,   0.05, nullptr },   // each cut a little different in timing and depth
     { "holdMs", "hold ms",   0,   500, 10,   nullptr },   // the sim's flag held over gaps this long (0 off)
 };
-constexpr ParamSpec kSlipLatParams[] = {        // lateral slip: scrub (fronts) + slide (rears)
+constexpr ParamSpec kSlipLatParams[] = {        // lateral slip: scrub (fronts) + slide (rears; the rears alone on the car's own slide)
     { "ampPct",  "amp %",      0,   100, 1,    nullptr },
     { "scrub",   "scrub x",    0,   1,   0.1,  nullptr },
     { "scrubHz", "scrub hz",   8,   60,  1,    nullptr },
@@ -339,7 +340,7 @@ constexpr EffectInfo kEffects[EFFECT_COUNT] = {
       "down and the fronts near locking before anything lets go.",
       kSlipLonKeys, { 1.0, 9.0, 1.0, 16.0, 0.8, 40.0, 1.0, 8.0, 8.0, 0.0, 0.3, 3.0, 35.0, 0.0, 6.0, 0.0, 0.0, 0.0, 1.0, 80.0, 2.0 } },
     { Effect::Skid,        "slipLat",     "Lateral slip", Kind::Slip, EventType::COUNT, FxType::Skid,
-      { "slipAngle*|slipSpeed*|wheelSlip*|skid", "speedKmh", "~load*", nullptr }, { 0.0, 20.0, 0.0, 0.5 }, kSlipLatParams, static_cast<int>(std::size(kSlipLatParams)),
+      { "slipAngle*|slipSpeed*|wheelSlip*|skid|velSway+velSurge+yawRate", "speedKmh", "~load*", nullptr }, { 0.0, 20.0, 0.0, 0.5 }, kSlipLatParams, static_cast<int>(std::size(kSlipLatParams)),
       "The tyres sliding, per wheel. Scrub: the fronts pushing wide, a fine texture. Screech: the fronts starting "
       "to squeal before they let go, a light texture from screech % of peak deg, full at peak deg, on its own "
       "carrier (screech hz). Pulse: fronts past the limit sticking and slipping in a slow, irregular shove at "
@@ -360,7 +361,11 @@ constexpr EffectInfo kEffects[EFFECT_COUNT] = {
       "per-wheel slip speed (Automobilista 2, Le Mans Ultimate), turned into an angle less the straight-line angle learned on the "
       "straights (baseline: learn, learn once, or fixed at base deg F / R; the tile shows both, relearn starts it "
       "over); else the per-wheel combined slip (any sliding tyre, spinning and locking included), from onset % of "
-      "peak % up to full at peak % (the chip shows the value arriving and its peak); else the single skid channel. "
+      "peak % up to full at peak % (the chip shows the value arriving and its peak); else the single skid channel; "
+      "else, in a game that sends no tyre slip at all (DiRT Rally, Richard Burns Rally, iRacing), the car's own "
+      "slide: the rear tyres' angle worked out from how fast the car moves forward and sideways and how fast it "
+      "turns (velSurge, velSway and yawRate, all three), played on the rears as a slip angle is, by peak deg, onset "
+      "and learn onset. The fronts stay silent on it: their angle needs the steering, which is not sent. "
       "Nothing at a standstill.",
       kSlipLatKeys, { 1.0, 20.0, 1.0, 11.0, 7.0, 40.0, 1.0, 8.0, 30.0, 1.0, 0.3, 50.0, 30.0, 0.6, 6.0, 0.0, 0.0, 0.0, 1.0, 80.0, 2.0 } },
     { Effect::Road,        "road",        "Road",         Kind::Road, EventType::COUNT, FxType::Road,

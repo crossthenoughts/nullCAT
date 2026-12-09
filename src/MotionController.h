@@ -173,6 +173,7 @@ struct MotionStatus
     bool            hapAbsFlagSeen = false;   // the sim's ABS flag has been on, this car (from wheels "with the flag")
     double          hapAbsWheelHz = 0.0;
     int             hapLatSrc = 0, hapLatMode = 0;
+    int             hapLatSense = 0;   // the car's own slide: which way the sender counts its turn rate (+1 left, -1 right, 0 not known yet)
     double          hapLatBaseSec = 0.0;
     bool            hapLatLearned = false;
     // Slip from the car's g: each axle's sideways grip limit in use (the

@@ -510,7 +510,7 @@ effect silent.
 | Engine | the engine running, from idle to the limiter, stuttering when traction control cuts (below) | rpm, throttle, limiter (TC active) |
 | ABS | the brake pressure dumped and rebuilt at each corner while ABS works: the car judders and grumbles, slowing towards a stop, with the pump buzzing under it (below) | brake, ABS active (speed) |
 | Longitudinal slip | a wheel locking under braking, or spinning under power, per wheel (below) | per-wheel slip ratio or wheel speeds, road speed; or the single lockup channel |
-| Lateral slip | the tyres sliding sideways: the fronts scrubbing wide, the rears stepping out, per wheel (below) | per-wheel slip angles, or the sim's per-wheel combined slip; or the single skid channel |
+| Lateral slip | the tyres sliding sideways: the fronts scrubbing wide, the rears stepping out, per wheel (below) | per-wheel slip angles, or the sim's per-wheel combined slip; or the single skid channel; or, in a game that sends no tyre slip at all, the car's own velocity and turn rate (the rears only) |
 | Road | the road through the tyres and suspension, per corner (below): the sim's suspension movement with the road's fine roughness added, or the body's movement over the road, or the sim's own body movement | road speed, with the road height, surface or suspension per corner; or the body's heave, pitch and roll; or the single road channel |
 | Limiter | an extra hammer while on the rev limiter | limiter |
 | TC pulse | the body surge of each traction-control cut: a loss of drive and a recovery, each cut a little different (below; the Engine tile stutters as well) | TC active |
@@ -669,6 +669,21 @@ off the tile after a learned run. Fixed is one value for every car, and
 cars differ, so it suits testing or a session in one car. **relearn** on
 the tile throws the learned angle away and learns it again from the next
 straights; a new car does that by itself.
+
+Where the sim sends no tyre slip of any kind (DiRT Rally, Richard Burns
+Rally, iRacing), Lateral slip plays **the car's own slide** on the rears.
+It works the rear tyres' angle out from how fast the car moves forward
+and sideways and how fast it turns (`velSurge`, `velSway` and `yawRate`:
+it needs all three), and plays it as it plays a slip angle, by **peak
+deg**, **onset %** and **learn onset**. On recordings of two games that
+send both, the angle worked out this way sat within about a degree of the
+game's own. The fronts stay silent on this path: their angle depends on
+where the steering points, which is not sent. The tile's line under the
+wheels says when it is on this path. Games count a turn to the left or
+to the right as positive, so nullCAT finds out which from the driving:
+until a slide, or a few fast corners, have shown it, a slide reads a
+little short, never long. It keeps that for the game and finds it again
+in another game; **relearn** on the tile makes it find it again at once.
 
 Where the sim has no slip angle but a combined slip per wheel
 (Assetto Corsa's wheel slip where its slip angle is not available),

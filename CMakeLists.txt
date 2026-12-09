@@ -552,6 +552,13 @@ add_executable(TestEstopFilter tests/TestEstopFilter.cpp)
 target_include_directories(TestEstopFilter PRIVATE ${TEST_INCLUDE_DIRS})
 target_compile_options(TestEstopFilter PRIVATE /W3 /Zc:__cplusplus)
 add_test(NAME TestEstopFilter COMMAND TestEstopFilter)
+
+# The car's own slide for the Lateral slip tile (SlideFromVelocity.h): header-only.
+add_executable(TestSlideFromVelocity tests/TestSlideFromVelocity.cpp)
+target_include_directories(TestSlideFromVelocity PRIVATE ${TEST_INCLUDE_DIRS})
+target_compile_options(TestSlideFromVelocity PRIVATE /W3 /Zc:__cplusplus)
+add_test(NAME TestSlideFromVelocity COMMAND TestSlideFromVelocity)
+
 # The telemetry wire format and the channel store (parse, ingest, the
 # freshness verdicts, the recorder, the receive path on a loopback
 # socket): plain C++, no Qt. Was Pi-only; the parser is platform-neutral

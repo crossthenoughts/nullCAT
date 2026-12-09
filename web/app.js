@@ -1404,7 +1404,9 @@ function hapChanSpec(entry){
   const optional=entry.startsWith('~'); const body=optional?entry.slice(1):entry;
   const alts=body.split('|');
   const expand=(a)=>a.endsWith('*')?NCX_TOKENS.filter(t=>t.startsWith(a.slice(0,-1))):[a];
-  const altOk=(a,have)=>{ const toks=expand(a); return toks.length>0&&toks.every(t=>!!have[NCX_TOKENS.indexOf(t)]); };
+  // An alternative written "a+b" needs every one of its parts.
+  const partOk=(p,have)=>{ const toks=expand(p); return toks.length>0&&toks.every(t=>!!have[NCX_TOKENS.indexOf(t)]); };
+  const altOk=(a,have)=>a.split('+').every(p=>partOk(p,have));
   return {label:body, optional, alts,
     ok:(have)=>alts.some(a=>altOk(a,have)),
     // The alternative actually feeding the law: the first one present
@@ -1415,8 +1417,9 @@ function hapChanSpec(entry){
     // largest wheel now and its largest peak (slip peaks only count while
     // moving), the number to set peak % from. Flags and gear show no peak.
     text:(have,vals,pks)=>{
-      const a=alts.find(x=>altOk(x,have));
-      if(!a) return body;
+      const whole=alts.find(x=>altOk(x,have));
+      if(!whole) return body;
+      const a=whole.split('+')[0];   // (an "a+b" alternative shows its first part)
       if(a.endsWith('*')){
         let v=0, pk=0;
         for(const t of expand(a)){ const i=NCX_TOKENS.indexOf(t); if(i<0) continue;
@@ -1509,6 +1512,11 @@ function hapDimFor(k,dv,have,curbsNamed){
 // data is live the magnitude trim is dimmed, and vice versa, so only the
 // trim that acts on what is arriving reads as live.
 const HAP_TRIM_WHEEL=['peakDeg','peakRatio','fullMm','hpHz'], HAP_TRIM_MAG=['peakPct'];
+// Which path a two-path entry's live alternative plays by: a per-wheel
+// group by the per-wheel trims, bar a group scaled by peak % (HAP_CHAN_MAG);
+// a single channel by peak %, bar one played as a per-wheel angle
+// (HAP_CHAN_WHEEL: the car's own slide, in degrees on the rears).
+const HAP_CHAN_MAG=['wheelSlip*'], HAP_CHAN_WHEEL=['velSway+velSurge+yawRate'];
 // Compact number for the readouts: integers as is, else up to 2 decimals.
 function hapNum(v){ v=+v||0; return Number.isInteger(v)?String(v):(Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.toFixed(2)); }
 
@@ -2696,7 +2704,7 @@ function hapLive(s){
         // Which path feeds a two-path entry (per-wheel group or magnitude).
         // The combined-slip group is per wheel but scaled by peak %, so it
         // counts as the magnitude path for the trims.
-        if(sp.alts.length>1){ const a=sp.live(s.ncxHave); if(a){ if(a.endsWith('*')&&a!=='wheelSlip*') wheelLive=true; else magLive=true; } }
+        if(sp.alts.length>1){ const a=sp.live(s.ncxHave); if(a){ if((a.endsWith('*')&&!HAP_CHAN_MAG.includes(a))||HAP_CHAN_WHEEL.includes(a)) wheelLive=true; else magLive=true; } }
         return sp.text(s.ncxHave,vals,pks)+(ok?' ✓':(sp.optional?' ·':' ✗'));
       }).join('  ');
       ch.classList.toggle('bad',!allOk);
@@ -2746,12 +2754,15 @@ function hapLive(s){
     const al=t.tile.querySelector('[data-ang]');
     if(al&&Array.isArray(s.hapWheels)&&s.hapWheels.length>13){
       const ang=s.hapWheels[12]||[], base=s.hapWheels[13]||[], cells=al.children;
-      ['FL','FR','RL','RR'].forEach((n,i)=>{ if(cells[i]) cells[i].textContent=n+' '+(+ang[i]||0).toFixed(1)+'°/'+(+base[i]||0).toFixed(1); });
       const as=t.tile.querySelector('[data-angstate]'), sec=+s.hapLatBaseSec||0, src=+s.hapLatSrc||0, learned=!!s.hapLatLearned, mode=+s.hapLatMode||0;
+      // (the car's own slide says nothing of the fronts: a dash, not a zero)
+      ['FL','FR','RL','RR'].forEach((n,i)=>{ if(cells[i]) cells[i].textContent=(src===4&&i<2)?n+' -':n+' '+(+ang[i]||0).toFixed(1)+'°/'+(+base[i]||0).toFixed(1); });
       const learning=(mode!==2&&!learned);
       if(as){ as.textContent=src===3?('from slip speed: baseline '+(mode===2?'fixed'
             :(learned?(mode===1?'learned, held':'learned'):'learning')+' ('+sec.toFixed(0)+' s of straights)'))
-          :src===1?'the sim\'s own slip angle (no baseline needed)':src===2?'combined slip (no angle from this sim)':'angle -';
+          :src===1?'the sim\'s own slip angle (no baseline needed)':src===2?'combined slip (no angle from this sim)'
+          :src===4?('the car\'s own slide, from its velocity and turn rate: rears only'+((+s.hapLatSense||0)===0?'; reads short until a slide or a few fast corners show which way the game counts its turn rate':''))
+          :'angle -';
         as.classList.toggle('warn',src===3&&learning); }
     }
     // Road: full mm learned for this car, on the learn row (whether or not
@@ -2778,12 +2789,13 @@ function hapLive(s){
           // (wf, wr: how far the learned one weighs in it).
           const src=+g.src||0, u=src===2?'':'°', turn=+g.turn, wf=+g.wf||0, wr=+g.wr||0;
           const ax=(x,w)=>(x>0?x.toFixed(1)+u:'-')+(w<0.05?' the preset':w<0.9?' '+Math.round(w*100)+' % the car\'s own':' the car\'s own');
-          const lim='F '+ax(+g.f||0,wf)+', R '+ax(+g.r||0,wr);
+          // (the car's own slide, source 4: the rears alone)
+          const lim=(src===4?'':'F '+ax(+g.f||0,wf)+', ')+'R '+ax(+g.r||0,wr);
           // A game it cannot learn from plays onset % and peak deg (unless
           // a limit was learned before it said so).
           const none=Math.max(wf,wr)<0.05;
           const why=turn===2?'; not learning more: the car\'s sideways g does not match its turning'
-                   :Math.min(wf,wr)<0.9?'; learning'+(+g.sec>0?', '+(+g.sec).toFixed(0)+' s':''):'';
+                   :(src===4?wr:Math.min(wf,wr))<0.9?'; learning'+(+g.sec>0?', '+(+g.sec).toFixed(0)+' s':''):'';
           txt=src===0?' (needs a slip per wheel)'
              :none&&turn===-1?' (onset % and peak deg play: it needs the car\'s g and turn rate to learn)'
              :none&&turn===2?' (onset % and peak deg play: the car\'s sideways g does not match its turning)'
@@ -3111,7 +3123,7 @@ function hapInit(){
     if(wset>=0) h+='<div class="hk hwheels" data-wheels="'+wset+'" title="'+wtitle+'"><span>FL -</span><span>FR -</span><span>RL -</span><span>RR -</span></div>';
     if(fx.k==='slipLat') h+='<div class="hk hwheels" data-ang="1" title="Each wheel\'s slip angle as played, degrees, and after the slash its straight-line baseline (learned on the straights and taken off, where the sim sends a slip speed: Automobilista 2, Le Mans Ultimate). A baseline that stays 0 or keeps climbing means it is not learning right."><span>FL -</span><span>FR -</span><span>RL -</span><span>RR -</span></div>'
       +'<div class="hap-game"><span class="hk hwstate" data-angstate="1" title="Where the slip angle comes from. From a slip speed (Automobilista 2, Le Mans Ultimate): whether the straight-line baseline is learning (amber), learned, learned and held (baseline: learn once), or fixed, and how many seconds of straights it has learned over. It learns on steady straights above 60 km/h, off the brake.">angle -</span>'
-      +'<button class="btn btn-sm" type="button" data-relearn="1" title="Throw away the learned straight-line baseline and learn it again from the next straights (a new car does this by itself). With baseline fixed it changes nothing.">relearn</button></div>';
+      +'<button class="btn btn-sm" type="button" data-relearn="1" title="Throw away the learned straight-line baseline and learn it again from the next straights (a new car does this by itself). With baseline fixed it changes nothing. Where the tile plays the car\'s own slide, it also finds out again which way the game counts its turn rate.">relearn</button></div>';
     if(fx.k==='road') h+='<div class="hk hwstate" data-roadshk="1" title="What this tile is sending to its shaker routes right now, each part by itself: the bumps (shaker bumps %: what the model plays, or the tone in its place), the grain\'s tone (shaker grain %) and the texture (texture x), as the largest route\'s share of a shaker\'s full scale. After the texture: where it comes from. Amber: the texture is asked for and cannot play as set (no shaker route, or texture from game with a sender too slow for it).">to shakers -</div>';
     if(fx.k==='abs') h+='<div class="hk hwstate" data-abssrc="1" title="What says ABS is working right now: the sim\'s flag (held over its gaps), the wheels (with from wheels on: their dumps, and the rate they come at), or both.">ABS -</div>';
     if(fx.k==='wheels') h+='<div class="hap-game"><span class="hk hwstate" data-wstate="1" title="The tyres right now: flat spots (mm, from lock-ups), brake discs hot enough to judder, a puncture. Amber or red while there is anything. They last until a different car, ten minutes without the sim, or fresh tyres; with fresh tyres on pit/restart on, also until a restart, a jump back to the pits or new tyres at a stop.">tyres -</span>'

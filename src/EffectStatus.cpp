@@ -20,8 +20,31 @@ QString statusPath(const std::string& anchorPath)
 
 constexpr double kProducedLevel = 0.02;   // output level that counts as "felt"
 
-// One channel entry satisfied? "a|b" any alternative; "group*" every wheel
-// token of the group; a plain name is that token.
+// One part of an alternative: "group*" every wheel token of the group; a
+// plain name is that token.
+bool partDelivered(const std::string& part, const bool* have)
+{
+    if (part.empty()) return false;
+    if (part.back() == '*')
+    {
+        const std::string group = part.substr(0, part.size() - 1);
+        bool any = false, all = true;
+        for (int t = 0; t < NcxTok::TokenCount; ++t)
+        {
+            const char* name = ncxTokenName(t);
+            if (std::strncmp(name, group.c_str(), group.size()) != 0) continue;
+            any = true;
+            if (!have[t]) all = false;
+        }
+        return any && all;
+    }
+    const int t = ncxTokenIndexN(part.c_str(), static_cast<int>(part.size()));
+    return t >= 0 && have[t];
+}
+
+// One channel entry satisfied? "a|b" any alternative; "a+b" an alternative
+// that needs every one of its parts (the car's own slide: velSway, velSurge
+// and yawRate together).
 bool entryDelivered(const char* entry, const bool* have)
 {
     std::string e = entry;
@@ -32,24 +55,16 @@ bool entryDelivered(const char* entry, const bool* have)
         const std::string alt = e.substr(pos, bar == std::string::npos ? std::string::npos : bar - pos);
         if (!alt.empty())
         {
-            if (alt.back() == '*')
+            bool all = true;
+            size_t p = 0;
+            while (all)
             {
-                const std::string group = alt.substr(0, alt.size() - 1);
-                bool any = false, all = true;
-                for (int t = 0; t < NcxTok::TokenCount; ++t)
-                {
-                    const char* name = ncxTokenName(t);
-                    if (std::strncmp(name, group.c_str(), group.size()) != 0) continue;
-                    any = true;
-                    if (!have[t]) all = false;
-                }
-                if (any && all) return true;
+                const size_t plus = alt.find('+', p);
+                all = partDelivered(alt.substr(p, plus == std::string::npos ? std::string::npos : plus - p), have);
+                if (plus == std::string::npos) break;
+                p = plus + 1;
             }
-            else
-            {
-                const int t = ncxTokenIndexN(alt.c_str(), static_cast<int>(alt.size()));
-                if (t >= 0 && have[t]) return true;
-            }
+            if (all) return true;
         }
         if (bar == std::string::npos) break;
         pos = bar + 1;

@@ -278,6 +278,11 @@ add_executable(TestEstopFilter ${CMAKE_CURRENT_SOURCE_DIR}/../tests/TestEstopFil
 target_include_directories(TestEstopFilter PRIVATE ${SRC})
 add_test(NAME TestEstopFilter COMMAND TestEstopFilter)
 
+# The car's own slide for the Lateral slip tile (SlideFromVelocity.h): header-only.
+add_executable(TestSlideFromVelocity ${CMAKE_CURRENT_SOURCE_DIR}/../tests/TestSlideFromVelocity.cpp)
+target_include_directories(TestSlideFromVelocity PRIVATE ${SRC})
+add_test(NAME TestSlideFromVelocity COMMAND TestSlideFromVelocity)
+
 # Two sound cards as one row of shakers, on miniaudio's null backend:
 # the fan-out, the status, a card with fewer channels than asked for,
 # a card going away and coming back. ShakerOutput.cpp carries miniaudio.

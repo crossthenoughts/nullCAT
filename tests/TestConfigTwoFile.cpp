@@ -614,6 +614,17 @@ private slots:
         QVERIFY2(!EffectStatus::channelsDelivered(effectInfo(Effect::Skid), have), "three of four wheels is not the group");
         have[NcxTok::SlipAngleRR] = true;
         QVERIFY2(EffectStatus::channelsDelivered(effectInfo(Effect::Skid), have), "all four wheels satisfy slipAngle*");
+        // "a+b": the car's own slide needs the velocity both ways and the
+        // turn rate, all three; two of them deliver nothing.
+        for (int w = 0; w < 4; ++w) have[NcxTok::SlipAngleFL + w] = false;
+        have[NcxTok::VelSway] = true; have[NcxTok::VelSurge] = true;
+        QVERIFY2(!EffectStatus::channelsDelivered(effectInfo(Effect::Skid), have), "velSway and velSurge without yawRate is not the car's own slide");
+        have[NcxTok::YawRate] = true;
+        QVERIFY2(EffectStatus::channelsDelivered(effectInfo(Effect::Skid), have), "velSway + velSurge + yawRate (and speed) satisfy the last alternative");
+        have[NcxTok::VelSurge] = false;
+        QVERIFY2(!EffectStatus::channelsDelivered(effectInfo(Effect::Skid), have), "...not without velSurge");
+        have[NcxTok::VelSway] = false; have[NcxTok::YawRate] = false;
+        for (int w = 0; w < 4; ++w) have[NcxTok::SlipAngleFL + w] = true;
         QVERIFY2(EffectStatus::channelsDelivered(effectInfo(Effect::DetentClick), have), "no channels needed = delivered");
         have[NcxTok::Rpm] = true;
         QVERIFY2(EffectStatus::channelsDelivered(effectInfo(Effect::Engine), have), "engine needs rpm only (throttle, limiter optional in the law)");

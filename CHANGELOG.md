@@ -6,6 +6,32 @@ middle number carries breaking changes and the last carries fixes.
 
 ## [Unreleased]
 
+### Added
+- **Lateral slip in games that send no tyre slip.** DiRT Rally, DiRT Rally
+  2.0, Richard Burns Rally and iRacing send nothing about how the tyres
+  slide, so the Lateral slip tile used to stay silent in them. It now
+  plays the car's own slide on the rears: the rear tyres' angle worked out
+  from how fast the car moves forward and sideways and how fast it turns
+  (the sender's `velSurge`, `velSway` and `yawRate`). It plays as a slip
+  angle does, by *peak deg*, *onset %* and *learn onset*, and only where
+  the game sends no tyre slip of any kind. The fronts stay silent on it:
+  their angle depends on where the steering points, which is not sent.
+  The line under the tile's wheels says when this is what plays. Until a
+  slide, or a few fast corners, have shown which way the game counts its
+  turn rate, a slide reads a little short; it keeps that for the game,
+  and *relearn* on the tile finds it out again. Checked on recordings of Le
+  Mans Ultimate and rFactor 2, which send both: the angle worked out this
+  way sat within about a degree of the game's own. Not yet driven in the
+  games it is for.
+
+### Fixed
+- **A change of game is noticed when the sender names no car.** What
+  nullCAT learns about a game's sender (the Road tile's chassis signs and
+  how often the suspension arrives, and now the way it counts its turn
+  rate) starts over with another game. That used to happen only on a line
+  that also named a car, so a sender that names the game alone carried the
+  last game's over.
+
 ## [0.9.11] - 2026-12-06
 
 ### Added
