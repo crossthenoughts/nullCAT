@@ -354,8 +354,12 @@ every update replaces it.
 ### The car table
 
 A profile is a copy of your rig's whole strip. The car table is the other
-half: what belongs to the car. nullCAT ships an entry for every car in
-Assetto Corsa (Kunos content and DLC) and Automobilista 2, carrying the
+half: what belongs to the car. nullCAT ships entries for the cars of
+Assetto Corsa (Kunos content and DLC), Assetto Corsa Competizione,
+Assetto Corsa EVO, Assetto Corsa Rally, Automobilista 2 and Le Mans
+Ultimate, and from 0.9.12 for DiRT Rally, DiRT Rally 2.0, Project CARS,
+Project CARS 2, iRacing and Richard Burns Rally (the RallySimFans cars),
+each carrying the
 engine's description and character (cylinders, litres, layout, turbo,
 rock, thump, buzz, lope, inertia, lift-off, pops, the limiter bounce), the
 limiter, the driveline (gearbox type, whine, shunt, clutch, lug) and
@@ -442,6 +446,22 @@ tile names the matched car and folds its notes under it: the real-world
 figures and reasoning behind the values, there to refer to when tuning.
 The shipped table is `cars.json` beside the program; every update replaces
 it, so put your own tuning in your layer, not in that file.
+
+DiRT Rally and DiRT Rally 2.0 do not say which car you are in. The car is
+told by its red line, its idle and its number of gears, and a few cars
+share all three. For those the car row names them together (`Subaru WRX
+STI RX or Skoda Fabia Rally`) and plays the one the table picked, which
+its notes name. Every car has an entry of its own as well: if you are in
+the other one, find it in the **another car** box, **apply** it and
+**save as mine**. That holds for every car sharing those three figures
+until you pick again.
+
+The entries for DiRT Rally, DiRT Rally 2.0, Project CARS, Project CARS 2,
+iRacing and Richard Burns Rally are new in 0.9.12. They were written from
+the real cars' figures and from published lists of each game's cars, and
+most have not been driven in their game yet. A car that comes up as `no
+entry` there is one whose name the game sends differently from the list:
+give it a car like it from **another car** meanwhile.
 
 ### Recording a session
 

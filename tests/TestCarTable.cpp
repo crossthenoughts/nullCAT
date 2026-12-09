@@ -27,6 +27,11 @@
 //     and learned values do not
 //   - the user file survives a save/load, and the shipped resources/
 //     cars.json parses with the counts this build ships
+//   - the titles added in 0.9.12 are found by what their sender sends: a
+//     DiRT id (a shared one plays the car its notes name, which has an
+//     entry of its own), a Project CARS name with or without its accents,
+//     an iRacing car path, a RallySimFans name beside a number the table
+//     does not hold
 // ============================================================
 
 #include <QtTest>
@@ -38,6 +43,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include "../src/CarTable.h"
 #include "../src/Config.h"
 #include "../src/HapticsRegistry.h"
@@ -772,12 +778,123 @@ private slots:
         QCOMPARE(u.find("AssettoCorsaCompetizione", "Porsche 992 GT3 R").source, std::string("user"));
     }
 
+    // The titles added in 0.9.12, by what their sender (simzero) sends:
+    // DiRT Rally 1 and 2 an id made of the red line, the idle and the gear
+    // count (a few cars share one: the id names them together and plays the
+    // car picked for it, and each has an entry of its own to pick by hand);
+    // Project CARS 1 and 2 the game's own name; iRacing the car path as the
+    // id beside the screen name; Richard Burns Rally the RallySimFans name
+    // and a number the table does not have.
+    void shippedTable_theNewerTitles()
+    {
+        const QString path = QString(NULLCAT_SOURCE_DIR) + "/resources/cars.json";
+        CarTable t;
+        QVERIFY(t.loadStock(path.toStdString()));
+        QCOMPARE(t.keyFor("DiRT Rally", "x"), std::string("dirt:x"));
+        QCOMPARE(t.keyFor("DiRT Rally 2.0", "x"), std::string("dirt2:x"));
+        QCOMPARE(t.keyFor("Project CARS", "x"), std::string("pcars:x"));
+        QCOMPARE(t.keyFor("Project CARS 2", "x"), std::string("pcars2:x"));
+        QCOMPARE(t.keyFor("iRacing", "x"), std::string("iracing:x"));
+        QCOMPARE(t.keyFor("Richard Burns Rally", "x"), std::string("rbr:x"));
+        // The third Project CARS has no entries yet: it is its own game,
+        // never the first one's.
+        QCOMPARE(t.keyFor("Project CARS 3", "x"), std::string("projectcars3:x"));
+        QVERIFY(t.findCar("Project CARS 3", "McLaren P1 \xE2\x84\xA2", "McLaren P1 \xE2\x84\xA2").source.empty());
+
+        const auto engine = [](const CarTable::Match& m, const char* k) { return m.entry.value("engine").toObject().value(k).toDouble(-1); };
+        const auto driven = [](const CarTable::Match& m) { return m.entry.value("driveline").toObject().value("driven").toDouble(0); };
+
+        // DiRT: by the id, whatever the name beside it.
+        const CarTable::Match s1 = t.findCar("DiRT Rally", "Audi Sport Quattro S1 PP", "rpm8250-idle1350-gears6");
+        QCOMPARE(s1.key, std::string("dirt:rpm8250-idle1350-gears6"));
+        QCOMPARE(s1.name, std::string("Audi Sport Quattro S1 PP"));
+        QCOMPARE(engine(s1, "cylinders"), 5.0);
+        QCOMPARE(driven(s1), 2.0);
+        QVERIFY(!s1.nearMatch);
+        QCOMPARE(t.findCar("DiRT Rally", "rpm8250-idle1350-gears6", "rpm8250-idle1350-gears6").key, s1.key);
+        // An id of the second game is not the first game's.
+        QVERIFY(t.findCar("DiRT Rally", "", "rpm7400-idle1700-gears6").source.empty());
+        // An id two cars share: the entry names both and plays the one
+        // picked (the Skoda: an inline four); the other car has its own
+        // entry under its name (the Subaru: a flat four), for the another
+        // car box.
+        const CarTable::Match both = t.findCar("DiRT Rally 2.0", "Subaru WRX STI RX or Skoda Fabia Rally", "rpm7400-idle1700-gears6");
+        QCOMPARE(both.key, std::string("dirt2:rpm7400-idle1700-gears6"));
+        QCOMPARE(both.name, std::string("Subaru WRX STI RX or Skoda Fabia Rally"));
+        QCOMPARE(engine(both, "layout"), 0.0);
+        QVERIFY(QString::fromStdString(both.notes).contains("Skoda Fabia Rally"));
+        const CarTable::Match subaru = t.find("DiRT Rally 2.0", "Subaru WRX STI RX");
+        QCOMPARE(subaru.key, std::string("dirt2:Subaru WRX STI RX"));
+        QCOMPARE(engine(subaru, "layout"), 2.0);
+        QCOMPARE(driven(subaru), 2.0);
+        // Every shared id says which car it plays, and that car has an
+        // entry of its own in the same game with the same engine (so what
+        // the notes say is what plays, and it can be picked back by hand).
+        {
+            int ids = 0, sharedIds = 0;
+            const QRegularExpression plays("This plays the (.+?)\\. For ");
+            for (const CarTable::Item& it : t.list())
+            {
+                if ((it.game != "dirt" && it.game != "dirt2") || it.key.compare(it.game.size() + 1, 3, "rpm") != 0) continue;
+                ++ids;
+                const CarTable::Match id = t.find(it.game, it.key.substr(it.game.size() + 1));
+                QCOMPARE(id.key, it.key);
+                const QRegularExpressionMatch m = plays.match(QString::fromStdString(id.notes));
+                if (!m.hasMatch()) continue;
+                ++sharedIds;
+                const CarTable::Match own = t.find(it.game, m.captured(1).toStdString());
+                QVERIFY2(!own.source.empty() && own.key != id.key && !own.nearMatch, qPrintable(QString::fromStdString(it.key) + ": no entry for " + m.captured(1)));
+                for (const char* k : { "cylinders", "litres", "layout", "turbo" })
+                    QVERIFY2(engine(own, k) == engine(id, k), qPrintable(QString::fromStdString(it.key) + ": " + k + " differs from " + m.captured(1)));
+            }
+            QVERIFY2(ids >= 100, "the DiRT ids are in the table");
+            QVERIFY2(sharedIds >= 15, "the shared DiRT ids name the car they play");
+        }
+
+        // Project CARS: the game's own name, accents and signs as it writes
+        // them or dropped (both sides match on letters and digits alone).
+        QCOMPARE(t.findCar("Project CARS", "McLaren P1\xE2\x84\xA2", "McLaren P1\xE2\x84\xA2").key, std::string("pcars:McLaren P1\xE2\x84\xA2"));
+        const CarTable::Match megane = t.findCar("Project CARS 2", "Renault M\xC3\xA9gane R.S. 275 Trophy-R", "Renault M\xC3\xA9gane R.S. 275 Trophy-R");
+        QCOMPARE(megane.key, std::string("pcars2:Renault M\xC3\xA9gane R.S. 275 Trophy-R"));
+        QCOMPARE(driven(megane), 1.0);
+        QVERIFY(!megane.nearMatch);
+        QCOMPARE(t.find("Project CARS 2", "Renault M\xE9gane R.S. 275 Trophy-R").key, megane.key);   // sent in Latin-1
+        // The same car in the two games is two entries, each its own.
+        QCOMPARE(t.find("Project CARS", "Sauber C9 Mercedes-Benz").key, std::string("pcars:Sauber C9 Mercedes-Benz"));
+        QCOMPARE(t.find("Project CARS 2", "Sauber C9 Mercedes-Benz").key, std::string("pcars2:Sauber C9 Mercedes-Benz"));
+
+        // iRacing: by the car path, with any name or none beside it; by the
+        // screen name alone too.
+        const CarTable::Match mx5 = t.findCar("iRacing", "Mazda MX-5 Cup", "mx5 mx52016");
+        QCOMPARE(mx5.key, std::string("iracing:mx5 mx52016"));
+        QCOMPARE(t.findCar("iRacing", "a name the roster never saw", "mx5 mx52016").key, mx5.key);
+        QCOMPARE(t.find("iRacing", "Mazda MX-5 Cup").key, mx5.key);
+        const CarTable::Match sprint = t.findCar("iRacing", "", "dirtsprint winged 410");
+        QCOMPARE(sprint.key, std::string("iracing:dirtsprint winged 410"));
+        QCOMPARE(engine(sprint, "cylinders"), 8.0);
+        QCOMPARE(engine(sprint, "layout"), 1.0);
+
+        // Richard Burns Rally: by the name; the number sent beside it is
+        // not in the table and must not find another car.
+        const CarTable::Match mini = t.findCar("Richard Burns Rally", "Mini JCW WRC", "101");
+        QCOMPARE(mini.key, std::string("rbr:Mini JCW WRC"));
+        QVERIFY(!mini.nearMatch);
+        QCOMPARE(driven(mini), 2.0);
+        for (const CarTable::Item& it : t.list())
+            if (it.game == "rbr")
+                for (const char* number : { "1", "13", "101", "206", "911" })
+                    QVERIFY2(t.findCar("Richard Burns Rally", it.name, number).key == it.key, it.key.c_str());
+        // A name the game's list cuts at 32 characters finds the whole one.
+        QCOMPARE(t.find("Richard Burns Rally", "Ford Escort Mk V RS Cosworth Grp").key, std::string("rbr:Ford Escort Mk V RS Cosworth GrpA"));
+        QCOMPARE(t.find("Richard Burns Rally", "Ford Escort Mk V RS Cosworth GrpA").key, std::string("rbr:Ford Escort Mk V RS Cosworth GrpA"));
+    }
+
     void shippedTable_parses()
     {
         const QString path = QString(NULLCAT_SOURCE_DIR) + "/resources/cars.json";
         CarTable t;
         QVERIFY2(t.loadStock(path.toStdString()), "resources/cars.json missing or unreadable");
-        QVERIFY2(t.stockCount() >= 640, "the shipped table lost cars");
+        QVERIFY2(t.stockCount() >= 1440, "the shipped table lost cars");
         QCOMPARE(t.find("AssettoCorsa", "ks_mazda_787b").source, std::string("stock"));
         QCOMPARE(t.find("Automobilista2", "Lotus 98T").source, std::string("stock"));
         QCOMPARE(t.find("Automobilista2", "McLaren MP4/4").source, std::string("stock"));

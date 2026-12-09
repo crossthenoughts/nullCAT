@@ -23,6 +23,19 @@ middle number carries breaking changes and the last carries fixes.
   Mans Ultimate and rFactor 2, which send both: the angle worked out this
   way sat within about a degree of the game's own. Not yet driven in the
   games it is for.
+- **Car table: DiRT Rally, DiRT Rally 2.0, Project CARS, Project CARS 2,
+  iRacing and Richard Burns Rally.** 799 new entries, for a sender that
+  names the car as these games do: DiRT's cars by their red line, idle
+  and gears, as the games do not name the car (107 such ids over the two
+  games; where a few cars share all three the car row names them
+  together, plays the one picked for it, and each has an entry of its own
+  to pick in *another car*), 125 and 234 Project CARS cars by the game's
+  name, 195 iRacing cars by their car path, and the 102 RallySimFans cars
+  of Richard Burns Rally by name.
+  Each carries the real car's engine, gearbox, driven wheels, ABS and TC,
+  with the feel of the nearest car already in the table. Written from the
+  real cars' figures and published lists of each game's cars; most have
+  not been driven in their game yet.
 
 ### Fixed
 - **A change of game is noticed when the sender names no car.** What
