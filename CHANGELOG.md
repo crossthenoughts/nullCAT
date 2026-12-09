@@ -38,6 +38,16 @@ middle number carries breaking changes and the last carries fixes.
   not been driven in their game yet.
 
 ### Fixed
+- **Car table: 18 entries put right.** The GTE cars (and the ALMS GT2
+  M3) were marked as having ABS; the real cars have traction control and
+  no ABS, so their ABS tile is now off: in Assetto Corsa the Corvette
+  C7.R, BMW M3 GT2, Ferrari 458 GT2, both Lotus Evora GTE and the 911 RSR
+  2017, in Automobilista 2 the Vantage GTE, M8 GTE, Corvette C8.R and 911
+  RSR-19, and the four GTE cars of Le Mans Ultimate. Automobilista 2's
+  Stock USA Gen1 and Gen2 have a dog-ring four-speed, not a synchro box.
+  The Mercedes-AMG GT4 (Competizione and Automobilista 2) has the GT3's
+  six-speed sequential, not a dual clutch. An entry of your own for one
+  of these cars is not touched.
 - **A change of game is noticed when the sender names no car.** What
   nullCAT learns about a game's sender (the Road tile's chassis signs and
   how often the suspension arrives, and now the way it counts its turn

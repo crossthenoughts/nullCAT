@@ -477,14 +477,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "5.5 LS-based cross-plane V8, about 500 hp with the GTE restrictor, 7400 rpm, lumpy 1200 idle. Big cross-plane V8: the rumble and lope (rock 0.9, lope 0.5), heavy pulses (thump 1.0 at a 16 Hz carrier, the heaviest), deep buzz 0.5. Overrun bark 0.7. Xtrac six-speed sequential, straight cut, dog: whine 0.7, lots of torque into the lash (shunt 0.7); carbon triple-plate clutch. GTE/GTLM rules allow ABS and TC: both on."
+   "notes": "5.5 LS-based cross-plane V8, about 500 hp with the GTE restrictor, 7400 rpm, lumpy 1200 idle. Big cross-plane V8: the rumble and lope (rock 0.9, lope 0.5), heavy pulses (thump 1.0 at a 16 Hz carrier, the heaviest), deep buzz 0.5. Overrun bark 0.7. Xtrac six-speed sequential, straight cut, dog: whine 0.7, lots of torque into the lash (shunt 0.7); carbon triple-plate clutch. GTE/GTLM rules allow TC and no ABS: TC on, no ABS."
   },
   "ac:ks_nissan_skyline_r34": {
    "name": "Nissan Skyline GTR R34 V-Spec",
@@ -1370,14 +1370,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "2009-12 ALMS/Le Mans GT2 car: race P65 V8, about 500 hp restricted, 8500 rpm, side-exit exhaust that cracks on the overrun (0.8). Six-speed sequential dog box, straight cut (whine 0.8); carbon clutch. GT2 rules of the time: ABS and TC allowed, both on."
+   "notes": "2009-12 ALMS/Le Mans GT2 car: race P65 V8, about 500 hp restricted, 8500 rpm, side-exit exhaust that cracks on the overrun (0.8). Six-speed sequential dog box, straight cut (whine 0.8); carbon clutch. GT2 rules of the time: TC allowed, no ABS."
   },
   "ac:bmw_z4": {
    "name": "BMW Z4 E89",
@@ -1652,14 +1652,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "GTE version of the 458: restricted to about 470 hp but the scream is louder and the overrun cracks (0.8). Hewland six-speed sequential dog box, straight cut (whine 0.8), carbon clutch. GTE: ABS and TC on."
+   "notes": "GTE version of the 458: restricted to about 470 hp but the scream is louder and the overrun cracks (0.8). Hewland six-speed sequential dog box, straight cut (whine 0.8), carbon clutch. GTE: TC on, no ABS."
   },
   "ac:ferrari_458_s3": {
    "name": "Ferrari 458 Italia Stage 3",
@@ -2263,14 +2263,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "2011 GTE car: 4.0 V6 with race internals, 450 hp, six-speed sequential dog box (whine 0.8), carbon clutch. GTE: ABS and TC on."
+   "notes": "2011 GTE car: 4.0 V6 with race internals, 450 hp, six-speed sequential dog box (whine 0.8), carbon clutch. GTE: TC on, no ABS."
   },
   "ac:lotus_evora_gte_carbon": {
    "name": "Lotus Evora GTE Carbon",
@@ -2310,14 +2310,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "The carbon-bodied GTE: mechanically the GTE, same values. ABS and TC on."
+   "notes": "The carbon-bodied GTE: mechanically the GTE, same values. TC on, no ABS."
   },
   "ac:lotus_evora_gx": {
    "name": "Lotus Evora GX",
@@ -8514,14 +8514,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "The mid-engined GTE RSR: 4.0 NA flat-six at 510 hp, 9300 rpm, six-speed sequential straight-cut dog box (whine 0.9) with the engine ahead of the axle for the first time. A wailing boxer with heavy pops on the overrun. GTE: ABS and TC on."
+   "notes": "The mid-engined GTE RSR: 4.0 NA flat-six at 510 hp, 9300 rpm, six-speed sequential straight-cut dog box (whine 0.9) with the engine ahead of the axle for the first time. A wailing boxer with heavy pops on the overrun. GTE: TC on, no ABS."
   },
   "ams2:Formula Classic Gen1 Model1": {
    "name": "Formula Classic Gen1 Model1",
@@ -14991,7 +14991,7 @@
    },
    "driveline": {
     "ampPct": 34,
-    "gearbox": 0,
+    "gearbox": 1,
     "whine": 0.5,
     "shunt": 0.8,
     "shuntHz": 35,
@@ -15009,7 +15009,7 @@
     "ampPct": 0,
     "freqHz": 15
    },
-   "notes": "NASCAR-style Gen 1 (1990s body): 358 cubic inch pushrod V8 on a carburettor, about 750 hp, 9000 rpm, 4-speed H-pattern with straight-cut gears (whine 0.5), solid rear axle with lots of lash. The lumpiest big V8 in the game (rock 0.9, thump 1.0 at 15 Hz). No TC, no ABS."
+   "notes": "NASCAR-style Gen 1 (1990s body): 358 cubic inch pushrod V8 on a carburettor, about 750 hp, 9000 rpm, 4-speed dog-ring H-pattern with straight-cut gears (whine 0.5), solid rear axle with lots of lash. The lumpiest big V8 in the game (rock 0.9, thump 1.0 at 15 Hz). No TC, no ABS."
   },
   "ams2:Stock USA Gen2": {
    "name": "Stock USA Gen2",
@@ -15038,7 +15038,7 @@
    },
    "driveline": {
     "ampPct": 34,
-    "gearbox": 0,
+    "gearbox": 1,
     "whine": 0.5,
     "shunt": 0.8,
     "shuntHz": 35,
@@ -15056,7 +15056,7 @@
     "ampPct": 0,
     "freqHz": 15
    },
-   "notes": "NASCAR-style Gen 2 (2000s body): same 358 V8 with fuel injection from 2012 on, 4-speed H-pattern. Values as Gen1. No TC, no ABS."
+   "notes": "NASCAR-style Gen 2 (2000s body): same 358 V8 with fuel injection from 2012 on, 4-speed dog-ring H-pattern. Values as Gen1. No TC, no ABS."
   },
   "ams2:Stock USA Gen3": {
    "name": "Stock USA Gen3",
@@ -17623,7 +17623,7 @@
    },
    "driveline": {
     "ampPct": 28,
-    "gearbox": 0,
+    "gearbox": 1,
     "whine": 0.2,
     "shunt": 0.6,
     "shuntHz": 40,
@@ -17641,7 +17641,7 @@
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "M178 4.0 twin-turbo V8 at about 480 hp with the AMG seven-speed DCT transaxle: turbo V8 rumble, DCT shifts. GT4: ABS and TC on."
+   "notes": "M178 4.0 twin-turbo V8 at about 480 hp with the GT3's six-speed sequential transaxle: turbo V8 rumble, sequential shifts. GT4: ABS and TC on."
   },
   "ams2:Porsche Cayman GT4 Clubsport MR": {
    "name": "Porsche Cayman GT4 Clubsport MR",
@@ -17728,14 +17728,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "2018 Vantage GTE: 4.0 twin-turbo V8 at about 500 hp, Xtrac six-speed sequential. Turbo V8 character. GTE: ABS and TC on."
+   "notes": "2018 Vantage GTE: 4.0 twin-turbo V8 at about 500 hp, Xtrac six-speed sequential. Turbo V8 character. GTE: TC on, no ABS."
   },
   "ams2:BMW M8 GTE": {
    "name": "BMW M8 GTE",
@@ -17775,14 +17775,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "S63-based 4.0 twin-turbo V8 at about 500 hp, Xtrac sequential: the M6 GT3's engine family in the GTE car. GTE: ABS and TC on."
+   "notes": "S63-based 4.0 twin-turbo V8 at about 500 hp, Xtrac sequential: the M6 GT3's engine family in the GTE car. GTE: TC on, no ABS."
   },
   "ams2:Chevrolet Corvette C8.R": {
    "name": "Chevrolet Corvette C8.R",
@@ -17822,14 +17822,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "C8.R: the 5.5 flat-plane LT6 race engine, about 500 hp, 8500 rpm, Xtrac sequential: a screaming Corvette, unlike the C7.R's cross-plane rumble. GTE: ABS and TC on."
+   "notes": "C8.R: the 5.5 flat-plane LT6 race engine, about 500 hp, 8500 rpm, Xtrac sequential: a screaming Corvette, unlike the C7.R's cross-plane rumble. GTE: TC on, no ABS."
   },
   "ams2:Porsche 911 RSR-19": {
    "name": "Porsche 911 RSR-19",
@@ -17869,14 +17869,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "2019 RSR: mid-mounted 4.2 flat-six at about 510 hp, 9250 rpm, side exhausts, six-speed sequential. GTE: ABS and TC on."
+   "notes": "2019 RSR: mid-mounted 4.2 flat-six at about 510 hp, 9250 rpm, side exhausts, six-speed sequential. GTE: TC on, no ABS."
   },
   "ams2:McLaren F1 GTR": {
    "name": "McLaren F1 GTR",
@@ -23134,14 +23134,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "GTE (LMU calls it Aston Martin Vantage AMR, in the GTE class): 4.0 litre twin-turbo V8 (AMG-sourced), 500 bhp, six-speed sequential, 1245 kg (LMU car page). Starting point: the same values as the AMS2 Aston Martin Vantage GTE (same real car). GTE: ABS and TC on."
+   "notes": "GTE (LMU calls it Aston Martin Vantage AMR, in the GTE class): 4.0 litre twin-turbo V8 (AMG-sourced), 500 bhp, six-speed sequential, 1245 kg (LMU car page). Starting point: the same values as the AMS2 Aston Martin Vantage GTE (same real car). GTE: TC on, no ABS."
   },
   "lmu:BMW_M4_LMGT3_2023": {
    "name": "BMW M4 LMGT3",
@@ -23228,14 +23228,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "GTE: 5.5 litre NA flat-plane V8, 500 bhp, six-speed sequential, 1240 kg (LMU car page, AMS2 pass). Starting point: the same values as the AMS2 Chevrolet Corvette C8.R (same real car); not the AC C7.R, whose cross-plane V8 rumbles. GTE: ABS and TC on."
+   "notes": "GTE: 5.5 litre NA flat-plane V8, 500 bhp, six-speed sequential, 1240 kg (LMU car page, AMS2 pass). Starting point: the same values as the AMS2 Chevrolet Corvette C8.R (same real car); not the AC C7.R, whose cross-plane V8 rumbles. GTE: TC on, no ABS."
   },
   "lmu:Corvette_Z06GT3R_2023": {
    "name": "Corvette Z06 LMGT3.R",
@@ -23369,14 +23369,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "GTE: F154 3.9 litre (3902 cc; LMU's page rounds to 4.0) twin-turbo flat-plane V8, 500 bhp, six-speed sequential, 1245 kg (LMU car page). Starting point: the same values as the AC Ferrari 488 GT3 (same engine family: flat-plane buzz, turbo flutter and dump on lift). GTE: ABS and TC on."
+   "notes": "GTE: F154 3.9 litre (3902 cc; LMU's page rounds to 4.0) twin-turbo flat-plane V8, 500 bhp, six-speed sequential, 1245 kg (LMU car page). Starting point: the same values as the AC Ferrari 488 GT3 (same engine family: flat-plane buzz, turbo flutter and dump on lift). GTE: TC on, no ABS."
   },
   "lmu:Ford_Mustang_GT3_2024": {
    "name": "Ford Mustang LMGT3",
@@ -23698,14 +23698,14 @@
     "jitter": 0.2
    },
    "abs": {
-    "ampPct": 40,
+    "ampPct": 0,
     "freqHz": 12
    },
    "tc": {
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "GTE: mid-mounted 4194 cc NA flat-six (the 2019 RSR's 4.2; LMU's page says 4.0, which is the 2017 RSR), about 510 bhp, six-speed sequential, 1243 kg (Porsche launch via evo India and The Drive, LMU car page). Starting point: the same values as the AMS2 Porsche 911 RSR-19 (same real car). GTE: ABS and TC on."
+   "notes": "GTE: mid-mounted 4194 cc NA flat-six (the 2019 RSR's 4.2; LMU's page says 4.0, which is the 2017 RSR), about 510 bhp, six-speed sequential, 1243 kg (Porsche launch via evo India and The Drive, LMU car page). Starting point: the same values as the AMS2 Porsche 911 RSR-19 (same real car). GTE: TC on, no ABS."
   },
   "lmu:Vantage_AMR_GT3Evo_2024": {
    "name": "Aston Martin Vantage AMR LMGT3",
@@ -25708,7 +25708,7 @@
    },
    "driveline": {
     "ampPct": 28,
-    "gearbox": 0,
+    "gearbox": 1,
     "whine": 0.2,
     "shunt": 0.6,
     "shuntHz": 40,
@@ -25726,7 +25726,7 @@
     "ampPct": 40,
     "freqHz": 15
    },
-   "notes": "AMG GT4: M178 4.0 twin-turbo cross-plane V8, AMG seven-speed DCT transaxle (Mercedes-AMG customer racing). Starting point: same values as the AMS2 Mercedes-AMG GT4, the same car. GT4: ABS and TC on."
+   "notes": "AMG GT4: M178 4.0 twin-turbo cross-plane V8, the GT3's six-speed sequential transaxle, shifted by air on paddles (Mercedes-AMG customer racing). Starting point: same values as the AMS2 Mercedes-AMG GT4, the same car. GT4: ABS and TC on."
   },
   "acc:porsche_718_cayman_gt4_mr": {
    "name": "Porsche 718 Cayman GT4",
