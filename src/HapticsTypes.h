@@ -246,6 +246,14 @@ struct SurfaceParams
     // reads as a tick depends on the shaker and where it is mounted, so it
     // is the rig's to set, not the car's.
     double tickHz = 85.0;
+    // How far each stone follows how hard its tyre presses on the ground:
+    // 0 not at all, 1 fully (a compression up to 1.6 times as hard, a tyre
+    // going light over a crest lighter). From the tyre loads where the sim
+    // sends them, else from the suspension travel.
+    double loadFollow = 0.0;
+    // How far wheelspin adds stones: 0 not at all, 1 up to twice as many
+    // (counted from a slip of 15 percent, full at 50).
+    double spinFollow = 0.0;
 };
 
 // The Wheels tile (WheelsModel.h): what each wheel does as it turns, through

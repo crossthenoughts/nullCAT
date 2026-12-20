@@ -58,6 +58,29 @@ middle number carries breaking changes and the last carries fixes.
   status line. In `host.json` it is `audioLevel`, and `level` in each
   `audioDevices` entry; a file without it plays as before. Not yet tried
   on real shakers.
+- **Tyres in the air in Richard Burns Rally and DiRT Rally.** A tyre in
+  the air goes quiet (no road, stones, kerb or slip through its corner),
+  but these games say nothing about it: no on-ground flag and no tyre
+  loads. nullCAT now tells from the suspension travel: a wheel hanging on
+  its fully extended suspension is in the air. It learns where that point
+  is in each car's first jump (the suspension holding still there with
+  the car falling), so a corner taken leaning hard or a fast crest is
+  never taken for a jump; until then the tyres count as on the ground, as
+  before. Checked on a Richard Burns Rally recording of Comb I with its
+  jumps. Competizione through the SimHub plugin (which sends no tyre
+  loads) takes the same path; it and DiRT Rally are not checked yet.
+- **Surface tile: *load follow* and *spin follow*.** *load follow* makes
+  each stone strike as hard as its tyre presses on the ground: harder in
+  a compression (up to 1.6 times), lighter as the car goes light over a
+  crest. *spin follow* adds stones for a spinning tyre, which turns over
+  more ground than the car covers: none below 15 percent of slip, up to
+  twice as many at 50 percent. Both are off (0) until you raise them. In
+  Richard Burns Rally, which sends no wheel speeds, the spin is the driven
+  wheels' together from the engine's speed and the gear, counted only on
+  the throttle with the gear held a moment, and in each gear only once
+  you have coasted in it (on that recording 30 to 80 seconds into the
+  stage; first gear never). Checked on the same recording; not yet felt
+  on the rig.
 
 ### Fixed
 - **Car table: 18 entries put right.** The GTE cars (and the ALMS GT2

@@ -18,6 +18,8 @@
 #include "../src/HapticsRegistry.h"
 #include "../src/HapticsHelp.h"
 #include "../src/RoadFullMemory.h"
+#include "../src/WheelLoad.h"
+#include "../src/DrivelineSlip.h"
 #include <cstdio>
 #include <cstring>
 #include <cmath>
@@ -3898,6 +3900,310 @@ int main()
         }
         CHECK(missing == 0, "help: every setting in the registry has its hover text");
         CHECK(orphans == 0, "help: every hover text names a setting that exists");
+    }
+
+    // ================= Surface: load follow and spin follow =================
+    // WheelLoad (each tyre's load share; in the air by its suspension
+    // travel), DrivelineSlip (the driven wheels' spin from the engine's
+    // speed through the gear) and the Surface model's two factors. The
+    // figures are the ones the help text quotes; the travel figures are
+    // Richard Burns Rally's (Comb I: the droop stop at -397.4 mm, the car
+    // running around -280).
+    {
+        using haptics::WheelLoad; using haptics::DrivelineSlip; using haptics::SurfaceModel;
+        using haptics::SurfaceParams; using haptics::Part;
+        const double dt = 0.0005, kPi2 = 2.0 * 3.14159265358979;
+
+        // ---- the Surface model's factors ----
+        CHECK(SurfaceModel::loadFactor(0.0, 2.5) == 1.0 && SurfaceModel::loadFactor(0.0, 0.0) == 1.0,
+              "surface load follow: at 0 a stone strikes as it always did, whatever the load");
+        approx(SurfaceModel::loadFactor(1.0, 2.5), 1.6, 1e-12, "surface load follow: at 1 a compression strikes up to 1.6 times as hard");
+        approx(SurfaceModel::loadFactor(1.0, 0.4), 0.4, 1e-12, "surface load follow: at 1 a tyre carrying 0.4 of its usual load strikes at 0.4");
+        approx(SurfaceModel::loadFactor(0.5, 0.4), 0.7, 1e-12, "surface load follow: at 0.5, half the way");
+        CHECK(SurfaceModel::loadFactor(std::nan(""), 0.4) == 1.0 && SurfaceModel::loadFactor(1.0, std::nan("")) == 1.0,
+              "surface load follow: a follow or a share that is not a number changes nothing");
+        CHECK(SurfaceModel::spinFactor(0.0, 0.9) == 1.0, "surface spin follow: at 0 no stone is added, whatever the spin");
+        CHECK(SurfaceModel::spinFactor(1.0, 0.15) == 1.0 && SurfaceModel::spinFactor(1.0, 0.10) == 1.0 && SurfaceModel::spinFactor(1.0, -0.4) == 1.0,
+              "surface spin follow: none at a slip of 15 percent or under (plain traction), nor locking");
+        approx(SurfaceModel::spinFactor(1.0, 0.5), 2.0, 1e-12, "surface spin follow: at 1 twice as many at 50 percent");
+        approx(SurfaceModel::spinFactor(1.0, 3.0), 2.0, 1e-12, "surface spin follow: ...and no more past it");
+        approx(SurfaceModel::spinFactor(1.0, 0.325), 1.5, 1e-12, "surface spin follow: half way there, half as many again");
+        CHECK(SurfaceParams().loadFollow == 0.0 && SurfaceParams().spinFollow == 0.0, "surface load follow, spin follow: both off by default");
+
+        // ---- the model plays them ----
+        {
+            // FL's force and post traces over 20 s of gravel at 20 m/s; each
+            // cycle's load share and spin given by the callers (none: not driven).
+            struct Trace { std::vector<double> f, p; uint64_t struck = 0; };
+            auto runM = [&](const SurfaceParams& q, double share, double spin, int stopDrivingAt) {
+                Trace tr; SurfaceModel m;
+                for (int i = 0; i < 40000; ++i)
+                {
+                    for (int w = 0; w < 4; ++w)
+                    {
+                        m.driveSurface(w, SurfGravel); m.driveWet(w, 0.0);
+                        if (i < stopDrivingAt) { if (share >= 0.0) m.driveLoad(w, share); m.driveSpin(w, spin); }
+                    }
+                    m.driveSpeed(20.0);
+                    m.step(dt, q);
+                    const SurfaceModel::Out o = m.outputFor(Part::FL);
+                    tr.f.push_back(o.force); tr.p.push_back(o.pos);
+                }
+                tr.struck = m.stonesStruck(WheelFL);
+                return tr;
+            };
+            SurfaceParams q; q.stones = 0.1; q.crunch = 0.0;   // quiet stones and nothing else: the output stays on the straight part of its knee
+            const Trace base = runM(q, -1.0, 0.0, 0);
+            const Trace off  = runM(q, 2.0, 0.9, 40000);
+            CHECK(off.f == base.f && off.p == base.p, "surface: with load follow and spin follow at 0, a load and a spin driven change not a bit");
+            double peak = 0.0; for (double x : base.f) peak = std::max(peak, std::fabs(x));
+            CHECK(peak < 0.6 / 1.6, "surface (setup: the stones stay on the straight part of the knee, under 0.375)");
+            SurfaceParams ql = q; ql.loadFollow = 1.0;
+            const Trace hard = runM(ql, 1.6, 0.0, 40000), light = runM(ql, 0.4, 0.0, 40000);
+            double eh = 0.0, el = 0.0, ep = 0.0;
+            for (size_t i = 0; i < base.f.size(); ++i)
+            {
+                eh = std::max(eh, std::fabs(hard.f[i] - 1.6 * base.f[i]));
+                el = std::max(el, std::fabs(light.f[i] - 0.4 * base.f[i]));
+                ep = std::max(ep, std::fabs(hard.p[i] - 1.6 * base.p[i]));
+            }
+            CHECK(hard.struck == base.struck && eh < 1e-12 && ep < 1e-12,
+                  "surface load follow 1: a tyre at 1.6 of its load strikes the same stones 1.6 times as hard (shaker and post)");
+            CHECK(el < 1e-12, "surface load follow 1: ...one at 0.4 of it, 0.4 as hard");
+            // Driven only for the first 10 s: from a moment past then (the
+            // last stones rung out) it plays as if never driven.
+            const Trace half = runM(ql, 1.6, 0.0, 20000);
+            bool after = true;
+            for (size_t i = 20000 + 400; i < base.f.size(); ++i) after = after && half.f[i] == base.f[i];
+            CHECK(after, "surface load follow: a share not driven this cycle is the usual (1), not the last one driven");
+            SurfaceParams qs = q; qs.spinFollow = 1.0;
+            const Trace grip = runM(qs, -1.0, 0.12, 40000);
+            CHECK(grip.f == base.f, "surface spin follow 1: a slip of 12 percent (plain traction) adds none, to the bit");
+            // 200 s of gravel (about 1400 stones off, 2800 on): the count
+            // is a random draw, so long enough that twice is twice.
+            auto count = [&](const SurfaceParams& p, double spin) {
+                SurfaceModel m;
+                for (int i = 0; i < 400000; ++i)
+                {
+                    for (int w = 0; w < 4; ++w) { m.driveSurface(w, SurfGravel); m.driveWet(w, 0.0); m.driveSpin(w, spin); }
+                    m.driveSpeed(20.0);
+                    m.step(dt, p);
+                }
+                return static_cast<double>(m.stonesStruck(WheelFL));
+            };
+            const double c0 = count(q, 0.5), c1 = count(qs, 0.5);
+            std::printf("  surface spin follow 1: %.0f stones on FL in 200 s with the tyre spinning at 50 percent, %.0f with spin follow off\n", c1, c0);
+            CHECK(c1 > 1.85 * c0 && c1 < 2.15 * c0, "surface spin follow 1: twice as many stones at 50 percent spin");
+        }
+
+        // ---- WheelLoad: the travel only, a rally car on a stage ----
+        {
+            WheelLoad wl;
+            WheelLoad::In in; in.live = true; in.speedMs = 25.0; in.travelSent = true; in.heaveSent = true;
+            bool everAir = false;
+            auto run = [&](double sec, double heave, auto travelAt) {
+                const int n = static_cast<int>(std::lround(sec / dt));
+                for (int i = 0; i < n; ++i)
+                {
+                    for (int w = 0; w < 4; ++w) in.travelMm[w] = travelAt(w, i * dt);
+                    in.heaveMs2 = heave;
+                    wl.step(dt, in);
+                    for (int w = 0; w < 4; ++w) everAir = everAir || wl.air(w);
+                }
+            };
+            // 20 s of a rough stage, never more than 55 mm out from where it runs.
+            run(20.0, 0.0, [&](int w, double t) { return -280.0 + 40.0 * std::sin(kPi2 * 1.3 * t + w) + 15.0 * std::sin(kPi2 * 7.1 * t); });
+            approx(wl.usualMm(WheelFL), -280.0, 3.0, "wheel load: the usual level learned on a rough stage");
+            CHECK(!everAir && !wl.stopKnown(WheelFL) && !wl.stopKnown(WheelRR), "wheel load: a rough stage teaches no droop stop and puts no tyre in the air");
+            // The inside wheel of a long steady corner: flat 45 mm out for
+            // 2 s, the body carried, not falling.
+            run(2.0, 0.0, [](int w, double) { return w == WheelFL ? -325.0 : -260.0; });
+            CHECK(!wl.stopKnown(WheelFL) && !wl.air(WheelFL), "wheel load: a wheel hanging flat in a long corner, the body carried, is no stop");
+            approx(wl.share(WheelFL), 0.5, 1e-9, "wheel load: before the car's first jump a share never goes under half");
+            // A crest: the body falling, the wheels running out but never
+            // holding flat.
+            run(0.3, -9.8, [](int, double t) { return -280.0 - 110.0 * (t / 0.3); });
+            CHECK(!wl.stopKnown(WheelFL), "wheel load: wheels running out with the body falling, never flat, are no stop");
+            // A fast crest taken on the ground: the body reading -v^2/R
+            // (25 m/s over a 100 m radius: -6.25), the wheels hanging flat
+            // 60 mm out for a second. Not in the air: no stop.
+            run(1.0, -6.5, [](int, double) { return -340.0; });
+            CHECK(!wl.stopKnown(WheelFL), "wheel load: a fast crest on the ground (-6.5 m/s2, wheels flat 60 mm out) is no stop");
+            // A flat hold with the body carried, falling for one moment at its end.
+            run(1.0, 0.0, [](int, double) { return -340.0; });
+            run(0.002, -9.8, [](int, double) { return -340.0; });
+            CHECK(!wl.stopKnown(WheelFL), "wheel load: the body falling for a moment at the end of a flat hold is no stop (it falls all the hold)");
+            // A flat hold with the body falling, only 10 mm out.
+            run(0.2, -9.8, [](int, double) { return -290.0; });
+            CHECK(!wl.stopKnown(WheelFL), "wheel load: a flat hold near where the suspension runs is no stop, the body falling or not");
+            // Standing still, flat well out, the body reading a fall.
+            in.speedMs = 0.0;
+            run(1.0, -9.8, [](int, double) { return -340.0; });
+            CHECK(!wl.stopKnown(WheelFL), "wheel load: nothing is learned standing still");
+            in.speedMs = 25.0;
+            // The jump: out towards the stop, settling onto it (the first 20 ms
+            // a millimetre above), hanging there 0.4 s, the body falling.
+            run(0.3, -8.0, [](int, double t) { return -280.0 - 100.0 * (t / 0.3); });
+            run(0.4, -9.8, [](int, double t) { return t < 0.02 ? -396.2 : -397.4; });
+            bool all = true;
+            for (int w = 0; w < 4; ++w) all = all && wl.stopKnown(w) && wl.air(w);
+            CHECK(all, "wheel load: the jump, each wheel hanging flat on its stop with the body falling: the stop learned, the tyre in the air");
+            bool at = true;
+            for (int w = 0; w < 4; ++w) at = at && std::fabs(wl.stopMm(w) + 397.4) < 0.05;
+            CHECK(at, "wheel load: ...the stop where the wheel hangs furthest out, not where the hold began");
+            approx(wl.share(WheelFL), 0.0, 0.02, "wheel load: a tyre hanging on its stop carries nothing");
+            run(0.05, 20.0, [](int, double) { return -200.0; });
+            CHECK(!wl.air(WheelFL) && wl.share(WheelFL) > 1.5, "wheel load: landed, on the ground and pressing hard");
+            // In the air within 3 mm of the stop, on the ground again past 6.
+            run(0.01, 0.0, [](int, double) { return -393.4; });
+            CHECK(!wl.air(WheelFL), "wheel load: 4 mm above the stop from the ground: on the ground");
+            run(0.01, 0.0, [](int, double) { return -397.0; });
+            CHECK(wl.air(WheelFL), "wheel load: at the stop: in the air (one wheel, the body not falling: the stop once learned is enough)");
+            run(0.01, 0.0, [](int, double) { return -392.4; });
+            CHECK(wl.air(WheelFL), "wheel load: 5 mm above it from the air: still in the air");
+            run(0.01, 0.0, [](int, double) { return -390.4; });
+            CHECK(!wl.air(WheelFL), "wheel load: 7 mm above it: on the ground again");
+            // The stream gone: unknown is on the ground, as usual; the stop kept.
+            run(0.01, 0.0, [](int, double) { return -397.4; });
+            in.live = false;
+            run(0.01, 0.0, [](int, double) { return -397.4; });
+            CHECK(!wl.air(WheelFL) && wl.share(WheelFL) == 1.0 && wl.stopKnown(WheelFL),
+                  "wheel load: the stream gone, a tyre is on the ground and as usual (unknown), its stop kept");
+            in.live = true;
+            wl.reset();
+            CHECK(!wl.stopKnown(WheelFL) && wl.share(WheelFL) == 1.0, "wheel load: reset forgets the car");
+        }
+        // ---- WheelLoad: a sender that leaves gravity in its accHeave (1 g
+        // reading at rest), and a stop that turns out wrong ----
+        {
+            WheelLoad wl;
+            WheelLoad::In in; in.live = true; in.speedMs = 25.0; in.travelSent = true; in.heaveSent = true;
+            auto run = [&](double sec, double heave, auto travelAt) {
+                for (int i = 0; i < static_cast<int>(std::lround(sec / dt)); ++i)
+                { for (int w = 0; w < 4; ++w) in.travelMm[w] = travelAt(w, i * dt); in.heaveMs2 = heave; wl.step(dt, in); }
+            };
+            run(10.0, -9.8, [&](int w, double t) { return -280.0 + 40.0 * std::sin(kPi2 * 1.3 * t + w); });
+            run(2.0, -9.8, [](int w, double) { return w == WheelFL ? -325.0 : -260.0; });
+            CHECK(!wl.stopKnown(WheelFL), "wheel load, gravity in accHeave: a wheel hanging flat in a long corner at the usual reading is no stop");
+            run(0.3, -17.0, [](int, double t) { return -280.0 - 100.0 * (t / 0.3); });
+            run(0.4, -19.6, [](int, double) { return -397.4; });
+            CHECK(wl.stopKnown(WheelFL) && wl.air(WheelFL), "wheel load, gravity in accHeave: ...the jump, 1 g under it, teaches the stop");
+            // On the stop, rolling, the body carried, for 2.9 s: still in the
+            // air; past 3 s the stop is taken for wrong and forgotten.
+            run(2.9, -9.8, [](int, double) { return -397.4; });
+            CHECK(wl.stopKnown(WheelFL) && wl.air(WheelFL), "wheel load: on the stop 2.9 s with the body carried: still in the air");
+            run(0.2, -9.8, [](int, double) { return -397.4; });
+            CHECK(!wl.stopKnown(WheelFL) && !wl.air(WheelFL), "wheel load: ...past 3 s the stop is taken for wrong and forgotten (on the ground)");
+        }
+        // ---- WheelLoad: the tyre loads, where sent, win for the share ----
+        {
+            WheelLoad wl;
+            WheelLoad::In in; in.live = true; in.speedMs = 25.0; in.loadsSent = true; in.travelSent = true;
+            auto run = [&](double sec, double load) {
+                for (int i = 0; i < static_cast<int>(sec / dt); ++i)
+                { for (int w = 0; w < 4; ++w) { in.load[w] = load; in.travelMm[w] = -280.0 + 30.0 * std::sin(i * dt * 9.0); } wl.step(dt, in); }
+            };
+            run(10.0, 3000.0);
+            approx(wl.share(WheelRL), 1.0, 0.01, "wheel load, loads: as usual, 1");
+            run(0.01, 4500.0);
+            approx(wl.share(WheelRL), 1.5, 0.01, "wheel load, loads: half as much again, 1.5 (the travel not taken)");
+            run(0.01, 0.0);
+            CHECK(wl.share(WheelRL) == 0.0, "wheel load, loads: carrying nothing, 0");
+        }
+
+        // ---- DrivelineSlip: third gear's ratio, then the figure ----
+        {
+            DrivelineSlip ds;
+            DrivelineSlip::In in;
+            in.live = in.gearSent = in.rpmSent = in.vxSent = in.vySent = in.throttleSent = in.brakeSent = true;
+            const double k3 = 4.88e-3, k4 = 6.02e-3;   // m/s per rpm (that run's third and fourth: 4.88 and 6.02 m/s per 1000 rpm)
+            auto run = [&](double sec, int gear, double rpm, double vx, double thr) {
+                for (int i = 0; i < static_cast<int>(std::lround(sec / dt)); ++i)
+                { in.gear = gear; in.rpm = rpm; in.vxMs = vx; in.throttlePct = thr; ds.step(dt, in); }
+            };
+            // The gear number flipping every 0.3 s, the revs third gear's
+            // all along: never held half a second, nothing learned.
+            for (int k = 0; k < 20; ++k) run(0.3, (k & 1) ? 4 : 3, 20.0 / k3, 20.0, 0.0);
+            CHECK(!ds.ratioKnown(3) && !ds.ratioKnown(4), "driveline slip: a gear never held half a second teaches nothing");
+            run(0.4, 3, 20.0 / k3, 20.0, 0.0);
+            CHECK(!ds.ratioKnown(3), "driveline slip: not learned before the gear has been held half a second");
+            run(2.0, 3, 20.0 / k3, 20.0, 0.0);
+            CHECK(ds.ratioKnown(3) && std::fabs(ds.ratio(3) / k3 - 1.0) < 1e-9, "driveline slip: third's ratio learned coasting");
+            CHECK(!ds.valid(), "driveline slip: coasting, no figure (spin takes power)");
+            run(0.5, 3, 1.3 * 20.0 / k3, 20.0, 100.0);
+            CHECK(ds.valid() && std::fabs(ds.slip() - 0.30) < 1e-9, "driveline slip: on the throttle, the driven wheels 30 percent ahead read 0.30");
+            run(0.1, 3, 1.3 * 20.0 / k3, 20.0, 40.0);
+            CHECK(!ds.valid() && ds.slip() == 0.0, "driveline slip: under half throttle, no figure");
+            // A gear change: the gear number moves before the revs do.
+            run(0.1, 4, 1.3 * 20.0 / k3, 20.0, 100.0);
+            CHECK(!ds.valid(), "driveline slip: in a gear not learned yet, no figure");
+            run(0.2, 3, 1.3 * 20.0 / k3, 20.0, 100.0);
+            CHECK(!ds.valid(), "driveline slip: back in third, none for 0.3 s (a gear change)");
+            run(0.15, 3, 1.3 * 20.0 / k3, 20.0, 100.0);
+            CHECK(ds.valid(), "driveline slip: ...then the figure again");
+            in.anyAir = true; run(0.05, 3, 1.3 * 20.0 / k3, 20.0, 100.0); in.anyAir = false;
+            CHECK(!ds.valid(), "driveline slip: a tyre in the air, no figure (it spins up freely)");
+            run(0.2, 3, 1.3 * 20.0 / k3, 20.0, 100.0);
+            CHECK(!ds.valid(), "driveline slip: ...nor for 0.3 s after it lands");
+            run(0.15, 3, 1.3 * 20.0 / k3, 20.0, 100.0);
+            CHECK(ds.valid(), "driveline slip: ...then again");
+            in.clutchSent = true; in.clutchPct = 60.0; run(0.05, 3, 1.3 * 20.0 / k3, 20.0, 100.0);
+            CHECK(!ds.valid(), "driveline slip: the clutch down (where sent), no figure");
+            in.clutchPct = 0.0;
+            in.live = false; run(0.05, 3, 1.3 * 20.0 / k3, 20.0, 100.0); in.live = true;
+            CHECK(!ds.valid() && ds.slip() == 0.0, "driveline slip: the stream gone, no figure (unknown, not 0 spin)");
+            run(0.2, 3, 1.3 * 20.0 / k3, 20.0, 100.0);
+            CHECK(!ds.valid(), "driveline slip: the stream back, none for 0.3 s");
+            run(0.15, 3, 1.3 * 20.0 / k3, 20.0, 100.0);
+            CHECK(ds.valid(), "driveline slip: ...then the figure again");
+            // Learning only off the power: 5 s of fourth at full throttle,
+            // its wheels 8 percent ahead (plain traction on gravel), teach
+            // nothing; light throttle then teaches the rolling ratio.
+            run(5.0, 4, 1.08 * 20.0 / k4, 20.0, 100.0);
+            CHECK(!ds.ratioKnown(4), "driveline slip: full throttle teaches no ratio (its few percent of plain traction would read as rolling)");
+            run(3.0, 4, 20.0 / k4, 20.0, 20.0);
+            CHECK(ds.ratioKnown(4) && std::fabs(ds.ratio(4) / k4 - 1.0) < 1e-9, "driveline slip: ...light throttle does");
+            // Sideways, coasting: no learning (a slide is no rolling).
+            in.vyMs = 20.0 * std::tan(20.0 * 3.14159265358979 / 180.0);
+            run(3.0, 5, 20.0 / 7.26e-3, 20.0, 0.0);
+            CHECK(!ds.ratioKnown(5), "driveline slip: coasting 20 degrees sideways teaches no ratio");
+            in.vyMs = 0.0;
+            // A gear whose samples never agree (first gear, used only off the line).
+            for (int i = 0; i < static_cast<int>(6.0 / dt); ++i)
+            { in.gear = 1; in.vxMs = 8.0; in.rpm = 8.0 / 2.65e-3 * (1.0 + 0.12 * std::sin(kPi2 * 2.3 * i * dt)); in.throttlePct = 10.0; ds.step(dt, in); }
+            CHECK(!ds.ratioKnown(1), "driveline slip: a gear whose samples never agree within 3 percent stays unknown");
+            // What keeps a sample out of the learning: the brake, the clutch
+            // down (where sent), a tyre in the air lately, crawling, the
+            // engine idling (the clutch down where it is not sent).
+            const double k6 = 8.5e-3;
+            in.brakePct = 20.0; run(3.0, 6, 20.0 / k6, 20.0, 0.0); in.brakePct = 0.0;
+            CHECK(!ds.ratioKnown(6), "driveline slip: coasting on the brake teaches no ratio");
+            in.clutchSent = true; in.clutchPct = 60.0; run(3.0, 6, 20.0 / k6, 20.0, 0.0); in.clutchPct = 0.0; in.clutchSent = false;
+            CHECK(!ds.ratioKnown(6), "driveline slip: ...nor with the clutch down");
+            for (int i = 0; i < static_cast<int>(3.0 / dt); ++i)
+            { in.anyAir = (i % 400) == 0; in.gear = 6; in.rpm = 20.0 / k6; in.vxMs = 20.0; in.throttlePct = 0.0; ds.step(dt, in); }
+            in.anyAir = false;
+            CHECK(!ds.ratioKnown(6), "driveline slip: ...nor with a tyre in the air every 0.2 s");
+            run(3.0, 6, 2500.0, 3.0, 0.0);
+            CHECK(!ds.ratioKnown(6), "driveline slip: ...nor crawling (3 m/s)");
+            run(3.0, 6, 1000.0, 12.0, 0.0);
+            CHECK(!ds.ratioKnown(6), "driveline slip: ...nor the engine idling while the car rolls on (the clutch down, not sent)");
+            // The gear learner's own figure, where it has the gear: a first
+            // value 30 percent off it is not taken, one 5 percent off is.
+            in.refKnown = true; in.refK = 1.3 * k6;
+            run(3.0, 6, 20.0 / k6, 20.0, 0.0);
+            CHECK(!ds.ratioKnown(6), "driveline slip: a ratio 30 percent off the gear learner's is not taken");
+            in.refK = 1.05 * k6;
+            run(3.0, 6, 20.0 / k6, 20.0, 0.0);
+            CHECK(ds.ratioKnown(6), "driveline slip: ...one 5 percent off it is");
+            in.refKnown = false;
+            // Neutral, reverse and a gear past eighth: no figure.
+            bool none = true;
+            for (int g : { 0, -1, 9 }) { run(0.5, g, 1.3 * 20.0 / k3, 20.0, 100.0); none = none && !ds.valid(); }
+            CHECK(none, "driveline slip: neutral, reverse and a ninth gear give no figure");
+            ds.reset();
+            CHECK(!ds.ratioKnown(3) && !ds.valid(), "driveline slip: reset forgets the car");
+        }
     }
 
     std::printf("\nTestHaptics: %d passed, %d failed\n", g_pass, g_fail);

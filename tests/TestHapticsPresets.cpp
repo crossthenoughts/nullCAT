@@ -226,6 +226,9 @@ private slots:
             // type sets it, and applying a type over a rig that has set its
             // own leaves it where it was.
             QVERIFY2(!pr.haptics.value("surface").toObject().contains("tickHz"), pr.name.c_str());
+            // Load follow and spin follow are the rig's taste too: no type sets them.
+            QVERIFY2(!pr.haptics.value("surface").toObject().contains("loadFollow")
+                     && !pr.haptics.value("surface").toObject().contains("spinFollow"), pr.name.c_str());
             AppConfig rig; rig.hapticsSurface.tickHz = 180.0;
             Config::readHapticsObject(pr.haptics, rig);
             QVERIFY2(rig.hapticsSurface.tickHz == 180.0, pr.name.c_str());

@@ -779,6 +779,8 @@ public:
     const SurfaceParams& surfaceParams() const     { return m_surfaceParams; }
     void driveWet(int wheel, double wet)           { m_surface.driveWet(wheel, wet); }
     void driveSurfaceSpeed(double speedMs)         { m_surface.driveSpeed(speedMs); }   // a Test preview's own speed
+    void driveSurfaceLoad(int wheel, double share) { m_surface.driveLoad(wheel, share); }      // the tyre's load share (load follow)
+    void driveSurfaceSpin(int wheel, double slip)  { m_surface.driveSpin(wheel, slip); }       // its spin, a slip ratio (spin follow)
     const SurfaceModel& surfaceModel() const       { return m_surface; }
 
     // ---- the Wheels tile. Config apply for the params; the law drives each

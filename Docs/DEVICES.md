@@ -569,9 +569,15 @@ texture rather than a tone.
 
 A tyre in the air goes quiet: no road, surface, kerb or slip through
 that corner, and nothing from the Wheels tile, until it lands. nullCAT
-knows a tyre is in the air when the sim says so (Automobilista 2) or when
+knows a tyre is in the air when the sim says so (Automobilista 2), when
 it carries next to none of its usual load (Assetto Corsa, EVO, Rally, Le
-Mans Ultimate). It needs no settings.
+Mans Ultimate), or, in a game that sends neither (Richard Burns Rally;
+DiRT Rally and, through the SimHub plugin, Competizione, both not checked
+yet), when its wheel hangs on its fully extended suspension. nullCAT
+learns where that point is in each car's first real jump (the car
+falling), so until then such a game's tyres all count as on the ground,
+as before, and a fast crest taken on the ground does not teach it. It
+needs no settings.
 
 ### Tyre slip
 
@@ -931,6 +937,26 @@ corner (route it with a part like Road).
   entry or its type leaves it as you set it; a profile keeps its own, as
   it does every setting. A seat actuator is not affected. A raised pitch
   needs a fast loop: at 500 Hz it is held to about 97.
+- **load follow** (0, off): how far each stone follows how hard its tyre
+  presses on the ground. At 1 a stone in a compression strikes up to 1.6
+  times as hard, and one under a tyre going light over a crest as much
+  lighter. nullCAT takes it from the tyre loads where the game sends them,
+  else from the suspension travel; in a game with only the travel it
+  never goes under half until the car's first jump has shown how far the
+  suspension hangs.
+- **spin follow** (0, off): how far wheelspin adds stones, since a
+  spinning tyre turns over more ground than the car covers. Counted from
+  15 percent of slip (plain traction on gravel stays under it), at 1 up
+  to twice as many at 50 percent and more. Each tyre's own where the game
+  sends wheel speeds or slip (DiRT Rally, Assetto Corsa). In Richard
+  Burns Rally, which sends neither, it is the driven wheels together, from
+  the engine's speed and the gear: only on the throttle, not for a moment
+  after a gear change or a landing, and in each gear only once nullCAT
+  has seen you coast or roll on light throttle in it for a moment. On a
+  Comb I run that took from about 30 seconds (fifth) to about 80 seconds
+  (second) into the stage; first gear, used only off the line, never
+  came in. What it learns lasts as long as you drive that car, stage
+  after stage.
 - **crunch x** (0.5): snow compacting under the tread (sand lighter, mud
   a low squelch), rising with speed.
 - **studs**: tick it for studded tyres; on ice and snow the studs bite

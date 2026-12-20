@@ -5648,6 +5648,158 @@ int main()
         check(mc.getMotionStatus().hapLatSense == -1, "I-34c status: ...and the sender is known to count its turn rate to the right");
     }
 
+    // ---- I-35: a sim with neither on-ground flags nor tyre loads (Richard
+    // Burns Rally): its tyres in the air by their suspension travel, the
+    // Surface tile's load follow and spin follow, the per-car reset. The
+    // figures are that game's (Comb I: the droop stop at -397.4 mm, third
+    // gear 4.88 m/s per 1000 rpm). ----
+    {
+        using haptics::FxType; using haptics::Part;
+        const double dt = 0.002, k3 = 4.88e-3, kPi2 = 2.0 * 3.14159265358979;
+        struct Rig
+        {
+            haptics::Layer L; haptics::LawsState st; NcxValues v{};
+            void put(int t, double x) { v.have[t] = true; v.val[t] = x; }
+            void travel(double mm) { for (int w = 0; w < 4; ++w) put(NcxValues::SuspTravelFL + w, mm); }
+        };
+        auto makeRig = [&](double loadFollow, double spinFollow) {
+            auto r = std::make_unique<Rig>();
+            haptics::EffectParams sp; sp.ampPct = 100.0; sp.routes[0] = { 0, 1.0 };
+            r->L.configureFx(FxType::Surface, sp);
+            haptics::SurfaceParams q; q.assume = 1.0; q.stones = 0.1; q.crunch = 0.0;   // gravel when none is sent; quiet stones only
+            q.loadFollow = loadFollow; q.spinFollow = spinFollow;
+            r->L.configureSurface(q);
+            r->v.fresh = true;
+            std::strncpy(r->v.car, "Car A", NCY_STR_LEN - 1);
+            r->put(NcxValues::SpeedKmh, 90.0); r->put(NcxValues::VelSurge, 25.0); r->put(NcxValues::VelSway, 0.0);
+            r->put(NcxValues::AccHeave, 0.0); r->put(NcxValues::AccSurge, 0.0);
+            r->put(NcxValues::Gear, 3.0); r->put(NcxValues::Rpm, 25.0 / k3);
+            r->put(NcxValues::ThrottlePct, 0.0); r->put(NcxValues::BrakePct, 0.0);
+            r->travel(-280.0);
+            return r;
+        };
+        auto run = [&](Rig& r, double sec, auto each) {
+            const int n = static_cast<int>(std::lround(sec / dt));
+            for (int i = 0; i < n; ++i) { each(i * dt); haptics::driveLaws(r.L, r.st, r.v, dt); r.L.step(dt); }
+        };
+        auto R = makeRig(0.0, 0.0);
+        bool everLifted = false;
+        run(*R, 10.0, [&](double t) {
+            for (int w = 0; w < 4; ++w) R->put(NcxValues::SuspTravelFL + w, -280.0 + 40.0 * std::sin(kPi2 * 1.3 * t + w) + 15.0 * std::sin(kPi2 * 7.1 * t));
+            for (int w = 0; w < 4; ++w) everLifted = everLifted || R->L.groundContact(w) < 1.0;
+        });
+        check(!everLifted, "I-35 a rough stage (travel only): every tyre stays on the ground");
+        // The jump: out to the stop, hanging 0.4 s, the body falling.
+        run(*R, 0.3, [&](double t) { R->travel(-280.0 - 117.4 * t / 0.3); R->put(NcxValues::AccHeave, -8.0); });
+        uint64_t struckAt = 0; bool silent = true;
+        run(*R, 0.4, [&](double t) {
+            R->travel(-397.4); R->put(NcxValues::AccHeave, -9.8);
+            if (t >= 0.1 && struckAt == 0) struckAt = R->L.surfaceModel().stonesStruck(WheelFL) + 1;
+            if (t >= 0.1) silent = silent && R->L.surfaceModel().stonesStruck(WheelFL) + 1 == struckAt;
+        });
+        bool air = true;
+        for (int w = 0; w < 4; ++w) air = air && R->L.groundContact(w) == 0.0 && R->st.wheelLoad.stopKnown(w);
+        check(air, "I-35 the jump: each tyre hanging on its droop stop, the body falling, is in the air (the stop learned)");
+        check(silent, "I-35 ...and strikes no stones while it hangs");
+        run(*R, 0.1, [&](double) { R->travel(-230.0); R->put(NcxValues::AccHeave, 15.0); });
+        check(R->L.groundContact(WheelFL) == 1.0, "I-35 landed: on the ground again");
+        // A sim that sends on-ground flags: those win, the travel is not asked.
+        for (int w = 0; w < 4; ++w) R->put(NcxValues::OnGroundFL + w, 1.0);
+        run(*R, 0.1, [&](double) { R->travel(-397.4); });
+        check(R->L.groundContact(WheelFL) == 1.0, "I-35 on-ground flags sent: they win over the travel on its stop");
+        for (int w = 0; w < 4; ++w) R->v.have[NcxValues::OnGroundFL + w] = false;
+        run(*R, 0.1, [&](double) { R->travel(-397.4); });
+        check(R->L.groundContact(WheelFL) == 0.0, "I-35 ...and without them the travel decides again");
+        // The stream gone: on the ground (unknown), never in the air.
+        R->v.fresh = false;
+        run(*R, 0.1, [&](double) {});
+        check(R->L.groundContact(WheelFL) == 1.0, "I-35 the stream gone: on the ground (unknown)");
+        R->v.fresh = true;
+        run(*R, 0.5, [&](double) { R->travel(-280.0); R->put(NcxValues::AccHeave, 0.0); });
+        // A different car: what was learned is the last car's.
+        // A sim that sends tyre loads as well: the loads decide, a wheel
+        // on its stop but carrying its load is on the ground.
+        for (int w = 0; w < 4; ++w) R->put(NcxValues::LoadFL + w, 3000.0);
+        run(*R, 1.0, [&](double) { R->travel(-280.0); });
+        run(*R, 0.1, [&](double) { R->travel(-397.4); });
+        check(R->L.groundContact(WheelFL) == 1.0, "I-35 tyre loads sent: they win over the travel on its stop");
+        for (int w = 0; w < 4; ++w) R->v.have[NcxValues::LoadFL + w] = false;
+        run(*R, 0.5, [&](double) { R->travel(-280.0); });
+        check(R->st.wheelLoad.stopKnown(WheelFL) && R->st.driveSlip.ratioKnown(3), "I-35 (setup: car A's stop and third gear known)");
+        std::strncpy(R->v.car, "Car B", NCY_STR_LEN - 1);
+        run(*R, 0.01, [&](double) {});
+        check(!R->st.wheelLoad.stopKnown(WheelFL) && !R->st.wheelLoad.stopKnown(WheelRR),
+              "I-35 car B: car A's droop stops are forgotten");
+        check(!R->st.driveSlip.ratioKnown(3), "I-35 car B: ...and its gear ratios");
+        // Another game, and a car named by its id alone: the same.
+        auto learnBoth = [&](Rig& r) {
+            run(r, 3.0, [&](double) { r.travel(-280.0); r.put(NcxValues::AccHeave, 0.0); });
+            run(r, 0.3, [&](double t) { r.travel(-280.0 - 117.4 * t / 0.3); r.put(NcxValues::AccHeave, -8.0); });
+            run(r, 0.3, [&](double) { r.travel(-397.4); r.put(NcxValues::AccHeave, -9.8); });
+            run(r, 0.8, [&](double) { r.travel(-280.0); r.put(NcxValues::AccHeave, 0.0); });
+            return r.st.wheelLoad.stopKnown(WheelFL) && r.st.driveSlip.ratioKnown(3);
+        };
+        {
+            auto G = makeRig(0.0, 0.0);
+            std::strncpy(G->v.game, "Game A", NCY_STR_LEN - 1); G->v.car[0] = '\0';
+            check(learnBoth(*G), "I-35 (setup: a game that names no car, its stop and third gear known)");
+            std::strncpy(G->v.game, "Game B", NCY_STR_LEN - 1);
+            run(*G, 0.01, [&](double) {});
+            check(!G->st.wheelLoad.stopKnown(WheelFL) && !G->st.driveSlip.ratioKnown(3), "I-35 another game, no car named: the stops and ratios are forgotten");
+            std::strncpy(G->v.carId, "17", NCY_STR_LEN - 1);
+            check(learnBoth(*G), "I-35 (setup: a car named by its id alone, its stop and third gear known)");
+            std::strncpy(G->v.carId, "17", NCY_STR_LEN - 1);
+            run(*G, 0.5, [&](double) {});
+            check(G->st.wheelLoad.stopKnown(WheelFL), "I-35 the same id again: kept");
+            std::strncpy(G->v.carId, "18", NCY_STR_LEN - 1);
+            run(*G, 0.01, [&](double) {});
+            check(!G->st.wheelLoad.stopKnown(WheelFL) && !G->st.driveSlip.ratioKnown(3), "I-35 another id, no name: forgotten");
+        }
+
+        // Spin follow, end to end: third gear's ratio learned coasting,
+        // then full throttle with the driven wheels (the rears: no car
+        // entry) 50 percent ahead. The rears strike twice the stones of a
+        // rig with spin follow off; the fronts the same.
+        auto A = makeRig(0.0, 1.0), B = makeRig(0.0, 0.0);
+        for (Rig* r : { A.get(), B.get() }) run(*r, 3.0, [&](double) {});
+        check(A->st.driveSlip.ratioKnown(3) && std::fabs(A->st.driveSlip.ratio(3) / k3 - 1.0) < 1e-6, "I-35 spin: third gear's ratio learned coasting");
+        for (Rig* r : { A.get(), B.get() }) { r->put(NcxValues::ThrottlePct, 100.0); r->put(NcxValues::Rpm, 1.5 * 25.0 / k3); }
+        const uint64_t a0 = A->L.surfaceModel().stonesStruck(WheelRL), b0 = B->L.surfaceModel().stonesStruck(WheelRL);
+        const uint64_t af0 = A->L.surfaceModel().stonesStruck(WheelFL), bf0 = B->L.surfaceModel().stonesStruck(WheelFL);
+        for (Rig* r : { A.get(), B.get() }) run(*r, 100.0, [&](double) {});
+        const double ra = static_cast<double>(A->L.surfaceModel().stonesStruck(WheelRL) - a0), rb = static_cast<double>(B->L.surfaceModel().stonesStruck(WheelRL) - b0);
+        std::printf("  I-35 spin follow: %0.f stones on RL at 50 percent spin, %0.f with spin follow off\n", ra, rb);
+        check(A->st.driveSlip.valid() && std::fabs(A->st.driveSlip.slip() - 0.5) < 1e-6, "I-35 spin: on the throttle the driven wheels read 50 percent ahead");
+        check(ra > 1.8 * rb && ra < 2.2 * rb, "I-35 spin follow 1: the driven rears strike twice the stones");
+        check(A->L.surfaceModel().stonesStruck(WheelFL) - af0 == B->L.surfaceModel().stonesStruck(WheelFL) - bf0,
+              "I-35 spin follow 1: ...the fronts (not driven) the same");
+
+        // Load follow, end to end: the stop learned, then the car pressed
+        // into a compression (well past 1.6 of its usual travel above the
+        // stop): every stone strikes 1.6 times as hard as with it off, for
+        // the 1.2 s it stays past 1.6 (held longer, a compression becomes
+        // where the car usually runs: the usual level follows it over 5 s).
+        auto C = makeRig(1.0, 0.0), D = makeRig(0.0, 0.0);
+        for (Rig* r : { C.get(), D.get() })
+        {
+            run(*r, 3.0, [&](double) {});
+            run(*r, 0.3, [&](double t) { r->travel(-280.0 - 117.4 * t / 0.3); r->put(NcxValues::AccHeave, -8.0); });
+            run(*r, 0.3, [&](double) { r->travel(-397.4); r->put(NcxValues::AccHeave, -9.8); });
+            r->travel(-150.0); r->put(NcxValues::AccHeave, 0.0);
+        }
+        double worst = 0.0, peakD = 0.0, minShare = 1e9;
+        for (int i = 0; i < 600; ++i)
+        {
+            for (Rig* r : { C.get(), D.get() }) { haptics::driveLaws(r->L, r->st, r->v, dt); r->L.step(dt); }
+            const double fc = C->L.surfaceModel().outputFor(Part::FL).force, fd = D->L.surfaceModel().outputFor(Part::FL).force;
+            worst = std::max(worst, std::fabs(fc - 1.6 * fd)); peakD = std::max(peakD, std::fabs(fd));
+            minShare = std::min(minShare, C->st.wheelLoad.share(WheelFL));
+        }
+        check(minShare > 1.6, "I-35 load: (setup: a compression past 1.6 of the usual load throughout)");
+        check(peakD > 0.01 && peakD < 0.375, "I-35 load: (setup: stones playing, on the straight part of the knee)");
+        check(worst < 1e-9, "I-35 load follow 1: in a compression every stone strikes 1.6 times as hard");
+    }
+
     std::printf("TestHapticsIntegration: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

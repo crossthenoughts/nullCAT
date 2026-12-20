@@ -269,6 +269,39 @@ private slots:
         d.hapticsSurface.tickHz = 25.0;  QVERIFY(flagged(d));
     }
 
+    // Surface tile, load follow and spin follow: off (0) by default, written
+    // and read like the tile's other settings, left alone by an object that
+    // does not carry them, refused by validation outside 0 to 1.
+    void surfaceLoadSpinFollow_roundTripAndRange()
+    {
+        AppConfig c;
+        QCOMPARE(c.hapticsSurface.loadFollow, 0.0);
+        QCOMPARE(c.hapticsSurface.spinFollow, 0.0);
+        c.hapticsSurface.loadFollow = 0.6; c.hapticsSurface.spinFollow = 0.35;
+        const QJsonObject h = Config::writeHapticsObject(c);
+        QCOMPARE(h.value("surface").toObject().value("loadFollow").toDouble(), 0.6);
+        QCOMPARE(h.value("surface").toObject().value("spinFollow").toDouble(), 0.35);
+        AppConfig d;
+        Config::readHapticsObject(h, d);
+        QCOMPARE(d.hapticsSurface.loadFollow, 0.6);
+        QCOMPARE(d.hapticsSurface.spinFollow, 0.35);
+        QJsonObject s; s["stones"] = 0.9;
+        QJsonObject part; part["surface"] = s;
+        Config::readHapticsObject(part, d);
+        QCOMPARE(d.hapticsSurface.loadFollow, 0.6);
+        QCOMPARE(d.hapticsSurface.spinFollow, 0.35);
+        const auto flagged = [](const AppConfig& a, const char* key) {
+            for (const std::string& e : a.validate())
+                if (e.find(key) != std::string::npos) return true;
+            return false;
+        };
+        QVERIFY(!flagged(d, "loadFollow") && !flagged(d, "spinFollow"));
+        d.hapticsSurface.loadFollow = 1.0; d.hapticsSurface.spinFollow = 0.0;
+        QVERIFY(!flagged(d, "loadFollow") && !flagged(d, "spinFollow"));
+        d.hapticsSurface.loadFollow = 1.05; QVERIFY(flagged(d, "loadFollow"));
+        d.hapticsSurface.loadFollow = 0.5;  d.hapticsSurface.spinFollow = -0.05; QVERIFY(flagged(d, "spinFollow"));
+    }
+
     // The atomic writer (QSaveFile: a temporary of its own, renamed over
     // the target on commit) must not be stopped by a stale rig.json.tmp
     // beside the file, which an interrupted web save leaves behind, and

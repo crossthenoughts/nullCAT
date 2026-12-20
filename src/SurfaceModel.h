@@ -12,7 +12,10 @@
 //            and then a big one, and harder with speed (full from 40 km/h):
 //            a sharp tick on a belt or shaker (each stone ringing at its
 //            own pitch around the tile's tick hz), a small bump through
-//            the tyre on a post;
+//            the tyre on a post. Load follow makes each strike as hard as
+//            the tyre presses (WheelLoad.h), spin follow adds stones for a
+//            spinning tyre (it turns over more ground than the car covers);
+//            both off by default;
 //   crunch   snow compacting under the tread (and sand, and a lower mud
 //            squelch): granular noise, rising with speed;
 //   studs    ice and snow with studded tyres: the studs biting, a rough
@@ -88,6 +91,16 @@ namespace surface_k {
     constexpr double kDefaultWheelbaseM = 2.7;
     constexpr double kMinSpeedMs = 1.0;
     constexpr double kGroundEaseSec = 0.02;   // a tyre leaving or meeting the ground eases over this
+    // Load follow: a stone strikes as hard as the tyre presses, the load's
+    // share held to this (a hard compression: 1.6 times at load follow 1).
+    constexpr double kLoadShareCap = 1.6;
+    // Spin follow: a spinning tyre turns over more ground than the car
+    // covers, so it strikes more stones; counted from this slip ratio (the
+    // driven wheels on gravel run up to it in plain traction: the
+    // Longitudinal slip tile's onset too), up to twice as many at
+    // kSpinFullRatio and past it (spin follow 1).
+    constexpr double kSpinFromRatio = 0.15;
+    constexpr double kSpinFullRatio = 0.5;
 }
 
 class SurfaceModel
@@ -119,6 +132,21 @@ public:
         if (wheel < 0 || wheel >= WHEEL_COUNT) return;
         m_w[wheel].groundIn = std::isfinite(contact) ? std::max(0.0, std::min(1.0, contact)) : 1.0;
     }
+    // The tyre's load as a share of its usual (1 = as usual, 0 = carrying
+    // nothing, more in a compression; not driven this cycle = 1), and how
+    // far it spins (a slip ratio: how far the tyre runs ahead of the road;
+    // not driven this cycle = 0, no spin known). The tile's load follow and
+    // spin follow take them; at 0 neither changes a thing.
+    void driveLoad(int wheel, double share)
+    {
+        if (wheel < 0 || wheel >= WHEEL_COUNT) return;
+        m_w[wheel].loadIn = std::isfinite(share) ? std::max(0.0, share) : 1.0;
+    }
+    void driveSpin(int wheel, double slipRatio)
+    {
+        if (wheel < 0 || wheel >= WHEEL_COUNT) return;
+        m_w[wheel].spinIn = std::isfinite(slipRatio) ? slipRatio : 0.0;
+    }
 
     void step(double dtSec, const SurfaceParams& q)
     {
@@ -139,16 +167,21 @@ public:
             w.groundF += (w.groundIn - w.groundF) * std::min(1.0, dtSec / kGroundEaseSec);
             w.groundIn = 1.0;
             const bool touching = w.groundF >= 0.5;
+            // The tyre's load and spin as driven this cycle (1 and 0 when not).
+            const double loadK = loadFactor(q.loadFollow, w.loadIn);
+            const double spinK = spinFactor(q.spinFollow, w.spinIn);
+            w.loadIn = 1.0; w.spinIn = 0.0;
 
-            // Stones: a Poisson stream, so many per metre.
+            // Stones: a Poisson stream, so many per metre (of the ground the
+            // tyre turns over: more of it spinning, spin follow).
             const double perM = std::isfinite(q.stonesPerM) ? std::max(0.0, q.stonesPerM) : 0.0;
-            const double rate = (v >= kStoneMinMs) ? kStonesShare[w.cls] * perM * v : 0.0;   // per second
+            const double rate = (v >= kStoneMinMs) ? kStonesShare[w.cls] * perM * v * spinK : 0.0;   // per second
             if (touching && rate > 0.0 && q.stones > 0.0 && wavesynth::rand01(w.rng) < rate * dtSec)
             {
                 Stone& s = w.pool[w.next]; w.next = (w.next + 1) % kPool;
                 s.t = 0.0;
                 s.amp = (0.3 + 0.7 * wavesynth::rand01(w.rng)) * ((wavesynth::rand01(w.rng) < kBigStoneShare) ? kBigStoneK : 1.0)
-                      * std::min(1.0, v / kStoneFullMs);
+                      * std::min(1.0, v / kStoneFullMs) * loadK;
                 s.hz = stoneHz(q.tickHz, wavesynth::rand01(w.rng), dtSec);
                 s.bumpSec = std::max(0.01, kBumpM / std::max(kMinSpeedMs, v));
                 s.live = true;
@@ -297,6 +330,29 @@ public:
         return lo + (hi - lo) * r01;
     }
 
+    // Load follow: how hard a stone strikes against as hard as it does
+    // with the tyre at its usual load: 1 + follow x (share - 1), the share
+    // held to 0..kLoadShareCap. Exactly 1 at follow 0, whatever the share;
+    // a follow or share that is not a number is 0 and 1.
+    static double loadFactor(double follow, double share)
+    {
+        using namespace surface_k;
+        const double f = std::isfinite(follow) ? std::max(0.0, std::min(1.0, follow)) : 0.0;
+        const double s = std::isfinite(share) ? std::max(0.0, std::min(kLoadShareCap, share)) : 1.0;
+        return 1.0 + f * (s - 1.0);
+    }
+    // Spin follow: how many stones against the usual: 1 + follow x the
+    // spin past kSpinFromRatio as a share of the way to kSpinFullRatio.
+    // Exactly 1 at follow 0, and under kSpinFromRatio (and for a lock).
+    static double spinFactor(double follow, double slipRatio)
+    {
+        using namespace surface_k;
+        const double f = std::isfinite(follow) ? std::max(0.0, std::min(1.0, follow)) : 0.0;
+        const double e = std::isfinite(slipRatio)
+                       ? std::max(0.0, std::min(1.0, (slipRatio - kSpinFromRatio) / (kSpinFullRatio - kSpinFromRatio))) : 0.0;
+        return 1.0 + f * e;
+    }
+
     // The puddle under one side at distance x (0 none .. depth, its edges
     // ramped; *full = the puddle's depth away from its edges): laid out per
     // cell from a hash of the cell, so it is the same puddle every time a
@@ -355,6 +411,7 @@ private:
         wavesynth::Oscillator studOsc;
         double puddlePrev = 0.0, tugT = -1.0, tugAmp = 0.0, biteT = -1.0, biteAmp = 0.0, floatLvl = 0.0;
         double groundIn = 1.0, groundF = 1.0;   // touching the ground (driven, eased): 0 in the air
+        double loadIn = 1.0, spinIn = 0.0;      // the tyre's load share and spin, as driven this cycle
         Out out;
         double env = 0.0;
         uint64_t rng = 1;

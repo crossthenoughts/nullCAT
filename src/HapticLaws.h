@@ -22,6 +22,8 @@
 #include "DeviceStateLayer.h"   // NcxValues
 #include "GripLimitLearner.h"
 #include "SlideFromVelocity.h"
+#include "WheelLoad.h"
+#include "DrivelineSlip.h"
 #include "CarKey.h"
 #include <algorithm>
 #include <cmath>
@@ -129,6 +131,16 @@ struct LawsState
     // in the air (with hysteresis).
     double loadRef = 0.0;
     bool   air[WHEEL_COUNT] = {};
+    // Each tyre's load share, and, from the suspension travel, which are in
+    // the air (a sim with no on-ground flags and no loads): WheelLoad.h.
+    // The driven wheels' spin from the engine's speed through the gear (a
+    // sim with no wheel speeds and no slip): DrivelineSlip.h. Both per car.
+    WheelLoad     wheelLoad;
+    DrivelineSlip driveSlip;
+    // The last car id sent without a name (DiRT): a different one starts
+    // the two above over.
+    char   bareCarId[NCY_STR_LEN] = {};
+    bool   bareIdSeen = false;
     // The car the sim last named, and its id: a different one (either
     // differs) starts the per-car learning over (rolling factor, usual
     // load, the slip limits, the engine's redline, the tyres).
@@ -725,9 +737,26 @@ inline void driveLaws(Layer& L, LawsState& st, const NcxValues& in, double dtSec
             L.newGame();
             st.slideVel = SlideFromVelocity{};   // ...the way it counts its turn rate among them,
             forgetGripCarSlide(st);              // and the limits learned on it
+            st.wheelLoad.reset();                // ...and the car's travel and drivetrain, learned in absolute units
+            st.driveSlip.reset();                // (a game that names no car never reaches newCar)
         }
         std::memcpy(st.lastGame, v.game, NCY_STR_LEN);
         st.lastGame[NCY_STR_LEN - 1] = '\0';
+    }
+    // A car named by its id alone (DiRT Rally): a different id starts the
+    // travel and drivetrain learning over (learned in the car's own
+    // millimetres and gears). The rest of the per-car learning goes by the
+    // name, below.
+    if (live && v.car[0] == '\0' && v.carId[0] != '\0')
+    {
+        if (st.bareIdSeen && std::strncmp(v.carId, st.bareCarId, NCY_STR_LEN) != 0)
+        {
+            st.wheelLoad.reset();
+            st.driveSlip.reset();
+        }
+        std::memcpy(st.bareCarId, v.carId, NCY_STR_LEN);
+        st.bareCarId[NCY_STR_LEN - 1] = '\0';
+        st.bareIdSeen = true;
     }
     // A different car: what was learned about the last one starts over.
     if (live && v.car[0] != '\0')
@@ -869,17 +898,35 @@ inline void driveLaws(Layer& L, LawsState& st, const NcxValues& in, double dtSec
     // Ground contact per tyre: the sim's own flag where it sends one
     // (onGround*), else the tyre's load (load*): a tyre carrying almost
     // nothing of the usual corner load is in the air (with hysteresis, so a
-    // light tyre does not flicker). Unknown = on the ground. The Road,
+    // light tyre does not flicker); else its suspension travel: a wheel
+    // hanging on its droop stop is in the air (WheelLoad.h: the stop is
+    // learned in the car's first jump). Unknown = on the ground. The Road,
     // Surface and Wheels tiles take it through the layer; slip and kerb
-    // below. A punctured tyre (deflated*) goes to the Wheels tile.
+    // below. A punctured tyre (deflated*) goes to the Wheels tile. Each
+    // tyre's load share (WheelLoad.h) goes to the Surface tile below.
     double ground[WHEEL_COUNT] = { 1.0, 1.0, 1.0, 1.0 };
     {
-        bool flags = live, loads = live, defl = live;
+        bool flags = live, loads = live, defl = live, travel = live;
         for (int w = 0; w < WHEEL_COUNT; ++w)
         {
-            flags = flags && v.have[NcxValues::OnGroundFL + w];
-            loads = loads && v.have[NcxValues::LoadFL + w];
-            defl  = defl  && v.have[NcxValues::DeflatedFL + w];
+            flags  = flags  && v.have[NcxValues::OnGroundFL + w];
+            loads  = loads  && v.have[NcxValues::LoadFL + w];
+            defl   = defl   && v.have[NcxValues::DeflatedFL + w];
+            travel = travel && v.have[NcxValues::SuspTravelFL + w];
+        }
+        {
+            WheelLoad::In wl;
+            wl.live = live;
+            wl.speedMs = (live && v.have[NcxValues::SpeedKmh]) ? std::max(0.0, v.val[NcxValues::SpeedKmh]) / 3.6 : 0.0;
+            wl.heaveSent = live && v.have[NcxValues::AccHeave];
+            wl.heaveMs2 = wl.heaveSent ? v.val[NcxValues::AccHeave] : 0.0;
+            wl.loadsSent = loads; wl.travelSent = travel;
+            for (int w = 0; w < WHEEL_COUNT; ++w)
+            {
+                wl.load[w] = loads ? v.val[NcxValues::LoadFL + w] : 0.0;
+                wl.travelMm[w] = travel ? v.val[NcxValues::SuspTravelFL + w] : 0.0;
+            }
+            st.wheelLoad.step(dtSec, wl);
         }
         if (flags)
         {
@@ -901,6 +948,10 @@ inline void driveLaws(Layer& L, LawsState& st, const NcxValues& in, double dtSec
                 if (st.air[w]) { if (share > kAirExitShare) st.air[w] = false; }
                 else if (share < kAirEnterShare) st.air[w] = true;
             }
+        }
+        else if (travel)
+        {
+            for (int w = 0; w < WHEEL_COUNT; ++w) st.air[w] = st.wheelLoad.air(w);
         }
         else for (bool& a : st.air) a = false;
         for (int w = 0; w < WHEEL_COUNT; ++w)
@@ -1995,6 +2046,43 @@ inline void driveLaws(Layer& L, LawsState& st, const NcxValues& in, double dtSec
             previewLeft -= dtSec;
         }
         for (int w = 0; w < WHEEL_COUNT; ++w) L.driveWet(w, water[w]);
+
+        // Load follow: each tyre's load share. Spin follow: each tyre's own
+        // slip ratio where it is known (the sim's, or from its wheel speed),
+        // else the driven wheels' together from the engine's speed through
+        // the gear (DrivelineSlip.h: only where it can be trusted; unknown
+        // is no spin). Not in a Test preview (it runs its own ground).
+        {
+            DrivelineSlip::In ds;
+            ds.live = live;
+            ds.gearSent = live && v.have[NcxValues::Gear];
+            ds.gear = ds.gearSent ? static_cast<int>(std::lround(v.val[NcxValues::Gear])) : 0;
+            ds.rpmSent = live && v.have[NcxValues::Rpm];
+            ds.rpm = ds.rpmSent ? v.val[NcxValues::Rpm] : 0.0;
+            ds.vxSent = live && (v.have[NcxValues::VelSurge] || v.have[NcxValues::SpeedKmh]);
+            ds.vxMs = !ds.vxSent ? 0.0 : v.have[NcxValues::VelSurge] ? v.val[NcxValues::VelSurge] : v.val[NcxValues::SpeedKmh] / 3.6;
+            ds.vySent = live && v.have[NcxValues::VelSurge] && v.have[NcxValues::VelSway];
+            ds.vyMs = ds.vySent ? v.val[NcxValues::VelSway] : 0.0;
+            ds.throttleSent = live && v.have[NcxValues::ThrottlePct];
+            ds.throttlePct = ds.throttleSent ? v.val[NcxValues::ThrottlePct] : 0.0;
+            ds.brakeSent = live && v.have[NcxValues::BrakePct];
+            ds.brakePct = ds.brakeSent ? v.val[NcxValues::BrakePct] : 0.0;
+            ds.clutchSent = live && v.have[NcxValues::ClutchPct];
+            ds.clutchPct = ds.clutchSent ? v.val[NcxValues::ClutchPct] : 0.0;
+            for (int w = 0; w < WHEEL_COUNT; ++w) ds.anyAir = ds.anyAir || st.air[w];
+            if (ratios && ds.gear >= 1 && ds.gear < MAX_GEARS && ratios->known[ds.gear] && ratios->r[ds.gear] > 0.0)
+            { ds.refKnown = true; ds.refK = 1.0 / (3.6 * ratios->r[ds.gear]); }   // rpm per km/h to m/s per rpm
+            st.driveSlip.step(dtSec, ds);
+            const int driven = static_cast<int>(L.drivelineParams().driven + 0.5);   // 0 rear, 1 front, 2 all
+            if (previewLeft <= 0.0)
+                for (int w = 0; w < WHEEL_COUNT; ++w)
+                {
+                    const bool front = (w == WheelFL || w == WheelFR);
+                    const bool isDriven = driven >= 2 || (driven == 1) == front;
+                    L.driveSurfaceLoad(w, st.wheelLoad.share(w));
+                    L.driveSurfaceSpin(w, ratioOk[w] ? ratioW[w] : (isDriven && st.driveSlip.valid()) ? st.driveSlip.slip() : 0.0);
+                }
+        }
     }
 
     // Impacts: each corner's suspension velocity (or its travel, the

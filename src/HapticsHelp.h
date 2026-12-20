@@ -435,6 +435,18 @@ constexpr ParamHelp kHelp[] = {
       "to 1.3 times this. The lower, the more of a thump; the higher, the more of a tick: raise it until a stone "
       "reads as a tick on your shakers, which depends on the shaker and where it is mounted. A post is not "
       "affected. A raised pitch needs a fast loop: a 500 Hz loop holds it to about 97." },
+    { "surface", "loadFollow",
+      "How far each stone follows how hard its tyre presses on the ground, 0 to 1. At 1 a stone in a "
+      "compression strikes up to 1.6 times as hard, and one under a tyre going light over a crest as much "
+      "lighter; a tyre in the air strikes none whatever this is. 0 is off. Taken from the tyre loads where the "
+      "game sends them, else from the suspension travel: then until the car's first jump it never goes under "
+      "half." },
+    { "surface", "spinFollow",
+      "How far wheelspin adds stones, 0 to 1: a spinning tyre turns over more ground than the car covers. "
+      "Counted from a slip of 15 percent (plain traction on gravel stays under it), at 1 up to twice as many "
+      "at 50 percent and more. 0 is off. Each tyre's own where the game sends wheel speeds or slip; in a game "
+      "that sends neither, the driven wheels together from the engine's speed and the gear, and only on the "
+      "throttle with the gear held a moment." },
     { "surface", "crunch", "Snow (and sand, mud) compacting under the tread, 0 to 1. 0.4 to 0.7." },
     { "surface", "studs", "Studded tyres buzzing on ice and snow. On only for rally cars on studs." },
     { "surface", "puddles",

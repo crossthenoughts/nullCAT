@@ -288,6 +288,7 @@ constexpr FieldRow<KerbParams> kKerbFields[] = {
 };
 constexpr FieldRow<SurfaceParams> kSurfaceFields[] = {
     { "stones", &SurfaceParams::stones }, { "stonesPerM", &SurfaceParams::stonesPerM }, { "tickHz", &SurfaceParams::tickHz },
+    { "loadFollow", &SurfaceParams::loadFollow }, { "spinFollow", &SurfaceParams::spinFollow },
     { "crunch", &SurfaceParams::crunch }, { "studs", &SurfaceParams::studs },
     { "puddles", &SurfaceParams::puddles }, { "aquaKmh", &SurfaceParams::aquaKmh }, { "smooth", &SurfaceParams::smooth },
     { "assume", &SurfaceParams::assume },
