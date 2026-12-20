@@ -241,6 +241,11 @@ struct SurfaceParams
     // grounds in proportion: sand 0.3 x, dirt 0.2 x). Few enough and each
     // is its own tick; many and they run together into a rumble.
     double stonesPerM = 0.35;
+    // The pitch the stones ring around on a shaker or belt (each stone its
+    // own, from 0.7 to 1.3 times this). Low is a thump, high a tick; what
+    // reads as a tick depends on the shaker and where it is mounted, so it
+    // is the rig's to set, not the car's.
+    double tickHz = 85.0;
 };
 
 // The Wheels tile (WheelsModel.h): what each wheel does as it turns, through

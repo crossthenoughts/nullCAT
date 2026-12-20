@@ -227,6 +227,7 @@ constexpr ParamSpec kSurfaceParams[] = {        // surface: stones, crunch, stud
     { "ampPct",  "amp %",      0,   100, 1,    nullptr },
     { "stones",  "stones x",   0,   1,   0.05, nullptr },   // gravel, sand, dirt: stones struck
     { "stonesPerM", "stones per m", 0.05, 2, 0.05, nullptr },   // how many a tyre strikes per metre of gravel
+    { "tickHz",  "tick hz",    30,  250, 5,    nullptr },   // the pitch the stones ring around on a shaker or belt (the rig's, not the car's)
     { "crunch",  "crunch x",   0,   1,   0.05, nullptr },   // snow (sand, mud) underfoot
     { "studs",   "studs",      0,   1,   1,    "off|on" },  // studded tyres on ice and snow
     { "puddles", "puddle x",   0,   1,   0.05, nullptr },   // the tug into a puddle, the bite out
@@ -435,7 +436,8 @@ constexpr EffectInfo kEffects[EFFECT_COUNT] = {
       { "~surface*", "speedKmh", "~rain|wet", nullptr }, { 0.0, 60.0, 0.0, 0.0 }, kSurfaceParams, static_cast<int>(std::size(kSurfaceParams)),
       "What the ground does under each tyre beyond the road's shape, per corner (route with a part). Stones: "
       "on gravel, sand and dirt the tyres strike stones, more of them the faster you go, a sharp tick on a belt "
-      "or shaker and a small bump on a post. Crunch: snow compacting under the tread (sand lighter, mud a low "
+      "or shaker and a small bump on a post; tick hz is the pitch the ticks ring around, a thump when low and a "
+      "tick when high, to suit the shaker and where it sits. Crunch: snow compacting under the tread (sand lighter, mud a low "
       "squelch). Studs: studded tyres biting on ice and snow, a rough buzz. Puddles: on a wet road, puddles "
       "laid out along it; the water drags at a tyre as it enters (stronger with speed), above aqua km/h in "
       "standing water the tyre floats and the road under it goes quiet, and it bites as it comes out. smooth x "

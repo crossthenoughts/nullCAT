@@ -222,6 +222,13 @@ private slots:
             QVERIFY2(pr.haptics.contains("beltFullG"), pr.name.c_str());
             QVERIFY2(pr.haptics.value("surface").toObject().contains("assume"), pr.name.c_str());
             QCOMPARE(pr.haptics.value("surface").toObject().value("assume").toDouble(), pr.name == "Rally gravel" ? 1.0 : 0.0);
+            // The stones' pitch (tick hz) suits the shakers, not the car: no
+            // type sets it, and applying a type over a rig that has set its
+            // own leaves it where it was.
+            QVERIFY2(!pr.haptics.value("surface").toObject().contains("tickHz"), pr.name.c_str());
+            AppConfig rig; rig.hapticsSurface.tickHz = 180.0;
+            Config::readHapticsObject(pr.haptics, rig);
+            QVERIFY2(rig.hapticsSurface.tickHz == 180.0, pr.name.c_str());
             for (auto it = pr.haptics.begin(); it != pr.haptics.end(); ++it)
             {
                 if (it.key() == "beltFullG")

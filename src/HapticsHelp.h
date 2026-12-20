@@ -430,6 +430,11 @@ constexpr ParamHelp kHelp[] = {
       "How many stones a tyre strikes per metre of gravel, 0.05 to 2 (sand and dirt fewer, in proportion). "
       "Around 0.3 each stone is its own tick; past 1 they run together into a rumble at speed. None under 2 "
       "km/h." },
+    { "surface", "tickHz",
+      "The pitch the stones ring around on a shaker or belt, 30 to 250 Hz; each stone rings at its own, from 0.7 "
+      "to 1.3 times this. The lower, the more of a thump; the higher, the more of a tick: raise it until a stone "
+      "reads as a tick on your shakers, which depends on the shaker and where it is mounted. A post is not "
+      "affected. A raised pitch needs a fast loop: a 500 Hz loop holds it to about 97." },
     { "surface", "crunch", "Snow (and sand, mud) compacting under the tread, 0 to 1. 0.4 to 0.7." },
     { "surface", "studs", "Studded tyres buzzing on ice and snow. On only for rally cars on studs." },
     { "surface", "puddles",

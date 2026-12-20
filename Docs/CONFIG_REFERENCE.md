@@ -238,8 +238,9 @@ Surface fields (`surface`; `freqHz` is kept but unused):
 
 | Field | Default | Notes |
 |---|---|---|
-| `stones` | `0.6` | 0 to 1: how hard the stones strike on gravel, sand, dirt, mud and grass (how many: `stonesPerM`): a ring of 60 to 110 Hz dying in 8 ms on a belt or shaker, a bump of about 1 mm over 5 cm of road on a post; one in eight is 2.5 x bigger. Each is harder with speed, full from 40 km/h; none are struck under 2 km/h. |
+| `stones` | `0.6` | 0 to 1: how hard the stones strike on gravel, sand, dirt, mud and grass (how many: `stonesPerM`): a ring around `tickHz` dying in 8 ms on a belt or shaker, a bump of about 1 mm over 5 cm of road on a post; one in eight is 2.5 x bigger. Each is harder with speed, full from 40 km/h; none are struck under 2 km/h. |
 | `stonesPerM` | `0.35` | 0.05 to 2: stones a tyre strikes per metre of gravel; sand 0.3 x as many, dirt 0.2 x, mud 0.1 x, grass 0.05 x. Around 0.3 each stone is its own tick; past 1 they run together into a rumble at speed. |
+| `tickHz` | `85` | 30 to 250: the pitch the stones ring around on a belt or shaker; each stone rings at its own, from 0.7 to 1.3 times this (60 to 110 Hz at 85). The lower, the more of a thump; the higher, the more of a tick. A setting of the rig (the shaker and where it is mounted): no car entry or type of car sets it; a profile carries it, as it does every setting. A pitch raised above 85 is held so the whole spread stays under a quarter of the loop rate: to about 97 at a 500 Hz loop, not at all below 250 at 2 kHz; the hold never takes it under 85. Above about 230 the shaker output's own 300 Hz smoothing starts to take the highest stones down. A post is not affected. |
 | `crunch` | `0.5` | 0 to 1: granular noise in 25 to 60 Hz (mud 12 to 30 Hz), full on snow, lighter on sand and mud, full by 60 km/h. |
 | `studs` | `0` | 0 off, 1 on: studded tyres on ice and snow, a rough buzz at speed over 0.25 m (20 to 100 Hz). |
 | `puddles` | `0.6` | 0 to 1: puddles laid out per side on a wet road (a 60 % x wet squared chance per 4 m, 1 to 3.5 m long): the tug entering (stronger with speed squared, full at 90 km/h) and the bite out of a float. |

@@ -236,6 +236,39 @@ private slots:
         QCOMPARE(plain.get().hapticsFx[static_cast<size_t>(haptics::Effect::Abs)].ampPct, 100.0);
     }
 
+    // Surface tile, tick hz (the pitch the stones ring around): written to
+    // and read from the haptics object like the tile's other settings, left
+    // alone by an object that does not carry it, and refused by validation
+    // outside the tile's own range (its registry row: 30 to 250).
+    void surfaceTickHz_roundTripAndRange()
+    {
+        AppConfig c;
+        QCOMPARE(c.hapticsSurface.tickHz, 85.0);
+        c.hapticsSurface.tickHz = 180.0;
+        const QJsonObject h = Config::writeHapticsObject(c);
+        QCOMPARE(h.value("surface").toObject().value("tickHz").toDouble(), 180.0);
+        AppConfig d;
+        Config::readHapticsObject(h, d);
+        QCOMPARE(d.hapticsSurface.tickHz, 180.0);
+        // An object with the tile's other settings only (a starting point).
+        QJsonObject s; s["assume"] = 1.0; s["stones"] = 0.9;
+        QJsonObject part; part["surface"] = s;
+        Config::readHapticsObject(part, d);
+        QCOMPARE(d.hapticsSurface.stones, 0.9);
+        QCOMPARE(d.hapticsSurface.tickHz, 180.0);
+        // The ends of the range pass validation, just outside them does not.
+        const auto flagged = [](const AppConfig& a) {
+            for (const std::string& e : a.validate())
+                if (e.find("tickHz") != std::string::npos) return true;
+            return false;
+        };
+        QVERIFY(!flagged(d));
+        d.hapticsSurface.tickHz = 250.0; QVERIFY(!flagged(d));
+        d.hapticsSurface.tickHz = 30.0;  QVERIFY(!flagged(d));
+        d.hapticsSurface.tickHz = 255.0; QVERIFY(flagged(d));
+        d.hapticsSurface.tickHz = 25.0;  QVERIFY(flagged(d));
+    }
+
     // The atomic writer (QSaveFile: a temporary of its own, renamed over
     // the target on commit) must not be stopped by a stale rig.json.tmp
     // beside the file, which an interrupted web save leaves behind, and

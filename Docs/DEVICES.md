@@ -913,6 +913,14 @@ corner (route it with a part like Road).
 - **stones per m** (0.35): how many a tyre strikes per metre of gravel
   (sand and dirt fewer, in proportion). Around 0.3 each stone is its own
   tick; past 1 they run together into a rumble at speed.
+- **tick hz** (85): the pitch the stones ring around on a shaker or belt;
+  each stone rings a little under or over it. The lower it is, the more a
+  stone is a thump; the higher, the more it is a tick. Raise it until a
+  stone reads as a tick on your shakers: that depends on the shakers and
+  where they are mounted. It is not one of a car's settings, so a car's
+  entry or its type leaves it as you set it; a profile keeps its own, as
+  it does every setting. A seat actuator is not affected. A raised pitch
+  needs a fast loop: at 500 Hz it is held to about 97.
 - **crunch x** (0.5): snow compacting under the tread (sand lighter, mud
   a low squelch), rising with speed.
 - **studs**: tick it for studded tyres; on ice and snow the studs bite

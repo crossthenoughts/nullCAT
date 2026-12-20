@@ -36,6 +36,16 @@ middle number carries breaking changes and the last carries fixes.
   with the feel of the nearest car already in the table. Written from the
   real cars' figures and published lists of each game's cars; most have
   not been driven in their game yet.
+- **Surface tile: *tick hz*, the pitch of the stones.** A stone on a
+  shaker or belt used to ring somewhere between 60 and 110 Hz, which read
+  as a thump on the rig it was tuned on. *tick hz* (30 to 250, 85 as
+  before) sets the pitch the stones ring around, each one a little under
+  or over it: raise it until a stone reads as a tick on your shakers. It
+  is not one of a car's settings, so a car's entry or type leaves it
+  alone (a profile carries it, as it does every setting). Seat actuators
+  are not affected. A raised pitch needs a fast loop: at 500 Hz it is
+  held to about 97. Nothing changes until you move it. A raised pitch has
+  not been felt on shakers yet.
 
 ### Fixed
 - **Car table: 18 entries put right.** The GTE cars (and the ALMS GT2

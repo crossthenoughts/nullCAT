@@ -10,8 +10,9 @@
 //            many per metre of travel (stonesPerM on gravel, the others in
 //            proportion; none under 2 km/h), each a size of its own, now
 //            and then a big one, and harder with speed (full from 40 km/h):
-//            a sharp tick on a belt or shaker, a small bump through the
-//            tyre on a post;
+//            a sharp tick on a belt or shaker (each stone ringing at its
+//            own pitch around the tile's tick hz), a small bump through
+//            the tyre on a post;
 //   crunch   snow compacting under the tread (and sand, and a lower mud
 //            squelch): granular noise, rising with speed;
 //   studs    ice and snow with studded tyres: the studs biting, a rough
@@ -51,7 +52,15 @@ namespace surface_k {
     constexpr double kStoneFullMs = 40.0 / 3.6;
     constexpr double kBigStoneShare = 0.12;   // one stone in eight is a big one...
     constexpr double kBigStoneK     = 2.5;    // ...this much bigger
-    constexpr double kTickMinHz = 60.0, kTickMaxHz = 110.0;   // a stone's ring on the floor
+    // A stone's ring on the floor: each stone its own pitch, spread around
+    // the tile's tick hz in the proportion of 60 to 110 around 85 (the
+    // default, and the whole range before the pitch could be set).
+    constexpr double kTickHz    = 85.0, kTickLoHz = 60.0, kTickHiHz = 110.0;
+    constexpr double kTickFloorHz = 20.0, kTickCeilHz = 400.0;   // what the model will ring at, whatever it is handed
+    // A raised pitch rings no faster than the loop can draw: this many loop
+    // cycles to one cycle of the highest stone (the default's 110 Hz at a
+    // 500 Hz loop has 4.5). The default itself is never lowered by this.
+    constexpr double kTickCyclesPerRing = 4.0;
     constexpr double kTickSec   = 0.008;      // ...dying away this fast
     constexpr double kBumpM     = 0.05;       // a stone lifts the tyre over this much road
     constexpr double kBumpMm    = 1.0;        // ...by this much, a typical stone
@@ -140,7 +149,7 @@ public:
                 s.t = 0.0;
                 s.amp = (0.3 + 0.7 * wavesynth::rand01(w.rng)) * ((wavesynth::rand01(w.rng) < kBigStoneShare) ? kBigStoneK : 1.0)
                       * std::min(1.0, v / kStoneFullMs);
-                s.hz = kTickMinHz + (kTickMaxHz - kTickMinHz) * wavesynth::rand01(w.rng);
+                s.hz = stoneHz(q.tickHz, wavesynth::rand01(w.rng), dtSec);
                 s.bumpSec = std::max(0.01, kBumpM / std::max(kMinSpeedMs, v));
                 s.live = true;
                 ++w.struck;
@@ -269,6 +278,24 @@ public:
     double level() const             { return m_level; }
     uint64_t stonesStruck(int wheel) const { return (wheel >= 0 && wheel < WHEEL_COUNT) ? m_w[wheel].struck : 0; }
     double distance() const          { return m_dist; }
+
+    // The pitch one stone rings at: its place r01 (0..1) in the spread
+    // around the tile's tick hz, from 60/85 to 110/85 of it. A pitch raised
+    // above the default is held to what a loop of dtSec can draw (the top
+    // stone no faster than one cycle in kTickCyclesPerRing loop cycles), so
+    // a high pitch on a slow loop comes out lower, not garbled; the hold
+    // never takes it below the default, so at the default (and under it)
+    // the stones ring where they always did at any loop rate. A pitch that
+    // is not a number rings at the default.
+    static double stoneHz(double tickHz, double r01, double dtSec)
+    {
+        using namespace surface_k;
+        double centre = std::isfinite(tickHz) ? std::min(kTickCeilHz, std::max(kTickFloorHz, tickHz)) : kTickHz;
+        if (dtSec > 0.0 && centre > kTickHz)
+            centre = std::max(kTickHz, std::min(centre, kTickHz / (kTickCyclesPerRing * dtSec * kTickHiHz)));
+        const double lo = centre * kTickLoHz / kTickHz, hi = centre * kTickHiHz / kTickHz;
+        return lo + (hi - lo) * r01;
+    }
 
     // The puddle under one side at distance x (0 none .. depth, its edges
     // ramped; *full = the puddle's depth away from its edges): laid out per

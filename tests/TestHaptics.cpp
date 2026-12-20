@@ -2939,6 +2939,106 @@ int main()
             runS(z, SurfGravel, 0.0, 20.0, q0, 4000, &fz);
             CHECK(rmsOf(fz, 0) < 0.05, "surface stones: stones x 0, (almost) nothing on gravel");
         }
+        // tick hz: the pitch the stones ring around on a shaker or belt.
+        // Each stone's own pitch (stoneHz) across the spread; the model
+        // plays it; a post is not affected; a slow loop holds a high pitch
+        // down. The figures are the ones the help text quotes.
+        {
+            // The default is where the stones always rang: 60 to 110 Hz, to
+            // the bit, at every loop rate the config allows (100 Hz to 4 kHz):
+            // the loop hold below never touches a pitch that was not raised.
+            bool same = true;
+            for (double r : { 0.0, 0.125, 0.37, 0.5, 0.93, 1.0 })
+                for (double d : { 1.0 / 100.0, 1.0 / 250.0, 1.0 / 400.0, 1.0 / 500.0, 1.0 / 1000.0, 1.0 / 2000.0, 1.0 / 4000.0 })
+                    same = same && SurfaceModel::stoneHz(85.0, r, d) == 60.0 + (110.0 - 60.0) * r;
+            CHECK(same, "surface tick hz: at 85 a stone rings where it always did (60 to 110 Hz), bit for bit, at 100 Hz to 4 kHz loops");
+            approx(SurfaceModel::stoneHz(40.0, 0.5, 1.0 / 250.0), 40.0, 0.01, "surface tick hz: a pitch under the default is never held");
+            approx(SurfaceModel::stoneHz(200.0, 0.5, 1.0 / 250.0), 85.0, 0.01, "surface tick hz: on a loop too slow for any more, a raised pitch stays at the default, not under it");
+            CHECK(SurfaceParams().tickHz == 85.0, "surface tick hz: the default is 85");
+            // The spread around another pitch: 0.7 to 1.3 times it.
+            approx(SurfaceModel::stoneHz(200.0, 0.0, dt) / 200.0, 0.7, 0.01, "surface tick hz: the lowest stone at 0.7 of the pitch");
+            approx(SurfaceModel::stoneHz(200.0, 1.0, dt) / 200.0, 1.3, 0.01, "surface tick hz: the highest at 1.3 of it");
+            approx(SurfaceModel::stoneHz(200.0, 0.5, dt), 200.0, 0.01, "surface tick hz: the middle stone at the pitch itself");
+            // A slow loop: the whole spread under a quarter of the loop rate.
+            approx(SurfaceModel::stoneHz(250.0, 1.0, 1.0 / 500.0), 125.0, 0.01, "surface tick hz: at a 500 Hz loop the highest stone is held to 125 Hz");
+            approx(SurfaceModel::stoneHz(250.0, 0.5, 1.0 / 500.0), 96.6, 0.1, "surface tick hz: ...and the pitch to about 97");
+            approx(SurfaceModel::stoneHz(250.0, 0.5, 1.0 / 2000.0), 250.0, 0.01, "surface tick hz: at 2 kHz a pitch of 250 is not held");
+            CHECK(SurfaceModel::stoneHz(std::nan(""), 0.5, dt) == 85.0, "surface tick hz: not a number rings at the default");
+            CHECK(SurfaceModel::stoneHz(1.0e9, 1.0, 1.0e-6) <= 400.0 * 110.0 / 85.0 + 1e-9
+                  && SurfaceModel::stoneHz(-5.0, 0.0, dt) >= 20.0 * 60.0 / 85.0 - 1e-9,
+                  "surface tick hz: an absurd pitch stays inside what the model will ring at");
+
+            // The model plays it: the share of the force's energy above
+            // 130 Hz, at 85 and at 200. Force and post position of FL.
+            auto runBoth = [&](const SurfaceParams& p, std::vector<double>& force, std::vector<double>& pos, uint64_t& struck) {
+                SurfaceModel m;
+                for (int i = 0; i < 20000; ++i)   // 10 s at 20 m/s
+                {
+                    for (int w = 0; w < 4; ++w) { m.driveSurface(w, SurfGravel); m.driveWet(w, 0.0); }
+                    m.driveSpeed(20.0);
+                    m.step(dt, p);
+                    const SurfaceModel::Out o = m.outputFor(Part::FL);
+                    force.push_back(o.force); pos.push_back(o.pos);
+                }
+                struck = m.stonesStruck(WheelFL);
+            };
+            auto shareAbove = [&](const std::vector<double>& v, double splitHz) {
+                double below = 0.0, above = 0.0;
+                for (double f = 10.0; f <= 500.0; f += 10.0)
+                {
+                    double re = 0.0, im = 0.0;
+                    for (size_t i = 0; i < v.size(); ++i)
+                    { const double ph = 2.0 * 3.14159265358979323846 * f * static_cast<double>(i) * dt; re += v[i] * std::cos(ph); im += v[i] * std::sin(ph); }
+                    ((f > splitHz) ? above : below) += re * re + im * im;
+                }
+                return above / std::max(1e-30, above + below);
+            };
+            SurfaceParams ql = q; ql.stonesPerM = 0.3;
+            SurfaceParams qh = ql; qh.tickHz = 200.0;
+            std::vector<double> fl, pl, fh, ph; uint64_t nl = 0, nh = 0;
+            runBoth(ql, fl, pl, nl); runBoth(qh, fh, ph, nh);
+            const double sl = shareAbove(fl, 130.0), sh = shareAbove(fh, 130.0);
+            std::printf("  surface tick hz: share of a stone's energy above 130 Hz: %.2f at 85, %.2f at 200\n", sl, sh);
+            CHECK(sl < 0.25, "surface tick hz: at 85 nearly all of a stone's energy sits under 130 Hz (a thump)");
+            CHECK(sh > 0.60, "surface tick hz: at 200 most of it sits above 130 Hz (a tick)");
+            CHECK(nl > 20 && nl == nh, "surface tick hz: the same stones are struck, only their pitch moves");
+            CHECK(pl == ph, "surface tick hz: what a post is told is the same, sample for sample");
+
+            // The loop hold through the model itself: a 500 Hz loop asked for
+            // 250 plays exactly what it plays when asked for the pitch whose
+            // highest stone is a quarter of the loop rate (125 Hz, so a
+            // pitch of 125 x 85 / 110, about 97), and not what it plays
+            // asked for 97 on a loop fast enough for 250. (A share of
+            // energy does not tell these apart: a 500 Hz loop cannot draw
+            // 176 to 323 Hz, most of it folds away.)
+            const double dtSlow = 1.0 / 500.0;
+            auto runSlow = [&](double pitch, std::vector<double>& force) {
+                SurfaceParams p = ql; p.tickHz = pitch;
+                SurfaceModel m;
+                for (int i = 0; i < 5000; ++i)   // 10 s at 20 m/s
+                {
+                    for (int w = 0; w < 4; ++w) { m.driveSurface(w, SurfGravel); m.driveWet(w, 0.0); }
+                    m.driveSpeed(20.0);
+                    m.step(dtSlow, p);
+                    force.push_back(m.outputFor(Part::FL).force);
+                }
+                return m.stonesStruck(WheelFL);
+            };
+            auto maxDiff = [](const std::vector<double>& a, const std::vector<double>& b) {
+                double d = 0.0;
+                for (size_t i = 0; i < a.size() && i < b.size(); ++i) d = std::max(d, std::fabs(a[i] - b[i]));
+                return d;
+            };
+            std::vector<double> fAsked, fHeld, fLower;
+            const uint64_t nAsked = runSlow(250.0, fAsked);
+            runSlow(125.0 * 85.0 / 110.0, fHeld);
+            runSlow(150.0, fLower);
+            double peak = 0.0; for (double x : fAsked) peak = std::max(peak, std::fabs(x));
+            std::printf("  surface tick hz: 500 Hz loop, asked 250 against asked 97: largest difference %.2e of a peak of %.2f\n", maxDiff(fAsked, fHeld), peak);
+            CHECK(nAsked > 20 && peak > 0.1 && maxDiff(fAsked, fHeld) < 1e-6 * peak,
+                  "surface tick hz: through the model, a 500 Hz loop asked for 250 plays the pitch whose highest stone is a quarter of the loop rate");
+            CHECK(maxDiff(fAsked, fLower) < 1e-6 * peak, "surface tick hz: ...as it does asked for 150: every pitch past the hold is the same on that loop");
+        }
         // Crunch on snow, studs on ice.
         {
             SurfaceModel sn; std::vector<double> fs; runS(sn, SurfSnow, 0.0, 20.0, q, 6000, &fs);
