@@ -82,6 +82,20 @@ middle number carries breaking changes and the last carries fixes.
   stage; first gear never). Checked on the same recording; not yet felt
   on the rig.
 
+### Changed
+- **The rig waits at standby while the game still sends its channels.**
+  When the motion stream stopped, the seat actuators went to centre and
+  then parked once their hold (`onlineHoldTimeoutSec`, 15 s) ran out,
+  even with the game still running and sending its channels (with a
+  sender of channels alone, or the motion software stopped while the game
+  ran on). Now they wait at centre, their haptics still playing, for as
+  long as the channel stream keeps arriving, and park only once it has
+  stopped for 2 s as well. The senders nullCAT knows go quiet while the
+  game is paused; one that keeps sending through a pause would keep the
+  rig at standby, unless `ncxFrozenMs` is set in host.json. A belt on the
+  motion stream waits taut at its minimum the same way; a belt from g
+  already did.
+
 ### Fixed
 - **Car table: 18 entries put right.** The GTE cars (and the ALMS GT2
   M3) were marked as having ABS; the real cars have traction control and

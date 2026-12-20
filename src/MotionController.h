@@ -585,6 +585,7 @@ private:
         bool    hapActive         = false;
         bool    stepGuardWarned   = false; // the last-line step check has logged this live stretch
         double  onlineStaleSec    = 0.0;  // time since last valid telemetry frame in ONLINE
+        bool    feedHoldLogged    = false; // the park held for the channel feed has been logged this stale stretch
         double  lastTension       = 0.0;  // belt: last commanded torque % (stale-hold + park-ramp start)
         // Belt guard runtime (armed through BLENDING + ONLINE; re-seeded each tension-up)
         double  beltPrevRaw       = 0.0;  // last raw position for the shaft-speed derivative
@@ -825,6 +826,15 @@ private:
     double m_testOffsets[MAX_DRIVES] = {};       // engine output this cycle
     bool   m_testWasActive = false;              // completion edge detection
     double m_secsSinceTelemetry = 1e9;           // telemetry-quiet entry rail
+    // The channel feed (NULLCATY / NULLCATX), live (arriving; with
+    // ncxFrozenMs set, also changing): how long it has been quiet (never
+    // seen = quiet for ever). An axis whose motion has
+    // stopped waits at standby while it is live, and parks (a belt on the
+    // motion stream: slackens) only once it has been quiet for the ride-out
+    // too: feedQuietFor().
+    double m_feedQuietSec = 1e9;
+    bool   feedQuietFor(const AxisConfig& ac) const
+    { return m_feedQuietSec >= std::min(ONLINE_STALE_HOLD_SEC, ac.onlineHoldTimeoutSec); }
     void serviceCommissioning(A6Drive** drives, int numHwDrives);
 
     // UI-read status snapshot. Written by RT thread at end of process(),
@@ -844,7 +854,9 @@ private:
     static constexpr double ESTOP_RAMP_SEC = 0.5;
     // Stale-telemetry response (after at least one frame): hold in place for
     // ONLINE_STALE_HOLD_SEC to ride out brief dropouts/stutters, then ease to
-    // center (standby) until the per-axis onlineHoldTimeoutSec, then park.
+    // center (standby) until the per-axis onlineHoldTimeoutSec, then park
+    // once the channel stream has been quiet for the ride-out too
+    // (feedQuietFor).
     static constexpr double ONLINE_STALE_HOLD_SEC = 2.0;
     static constexpr double READY_TOLERANCE_MM = 2.0;
     static constexpr double BLEND_HANDOVER_THRESHOLD_MM = 5.0;

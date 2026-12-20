@@ -1215,7 +1215,7 @@ void MotionController::tensionBelts()
             rt.blendDuration  = m_blendTimeSec;
             rt.lastTension    = 0.0;
             rt.onlineHadData  = false;
-            rt.onlineStaleSec = 0.0;
+            rt.onlineStaleSec = 0.0; rt.feedHoldLogged = false;
             rt.beltMotionSeen     = false;
             rt.beltMotionStaleSec = 0.0;
             state = AxisMotionState::BLENDING;  // torque branch ramps 0 -> tension
@@ -2278,7 +2278,7 @@ double MotionController::stepBeltBlending(int i, AxisMotionState& state,
     if (bf >= 1.0)
     {
         state = AxisMotionState::ONLINE;
-        rt.onlineStaleSec = 0.0;
+        rt.onlineStaleSec = 0.0; rt.feedHoldLogged = false;
         // Guards stay armed straight through -- they were seeded at
         // tension-up (BLENDING entry); resetting here would discard the
         // net-travel reference mid-session.
@@ -2327,7 +2327,7 @@ double MotionController::stepPositionBlending(int i, AxisMotionState& state,
         // Cap has reached full -- this IS ONLINE now. The same filter
         // continues next cycle; nothing to re-seed, no discontinuity.
         state = AxisMotionState::ONLINE;
-        rt.onlineStaleSec = 0.0;
+        rt.onlineStaleSec = 0.0; rt.feedHoldLogged = false;
         RT_LOG_INFO("MotionController: Axis %d blend complete -- ONLINE.", i + 1);
     }
     return outPos;
@@ -2363,7 +2363,10 @@ double MotionController::stepBeltOnline(int i, AxisMotionState& state,
     //   live frame       -> tension tracks telemetry (min..max)
     //   phase 1 (<HOLD)  -> hold last tension (ride out a stutter)
     //   phase 2 (..to)   -> ease to torqueMin (neutral taut standby)
-    //   phase 3 (>=to)   -> PARKING (ramp tension to 0 = slack)
+    //   phase 3 (>=to)   -> PARKING (ramp tension to 0 = slack), once the
+    //                       channel stream is quiet too (feedQuietFor: a
+    //                       game still sending its channels is running,
+    //                       the belt waits taut at min, as the posts do)
     // From g the belt's stream is the channel stream, which goes quiet
     // whenever the game pauses or loses focus while the motion stream and
     // the posts carry on: there it stops at phase 2 (taut at min) and
@@ -2375,7 +2378,7 @@ double MotionController::stepBeltOnline(int i, AxisMotionState& state,
     const bool haveData = beltDemand(i, telemetryData, demand);
     if (haveData)
     {
-        rt.onlineStaleSec = 0.0;
+        rt.onlineStaleSec = 0.0; rt.feedHoldLogged = false;
         rt.onlineHadData  = true;
         tension = demand;
     }
@@ -2383,11 +2386,20 @@ double MotionController::stepBeltOnline(int i, AxisMotionState& state,
     {
         rt.onlineStaleSec += m_cycleTimeSec;
         // From g: the motion stream stale for the hold, and the g gone for
-        // a ride-out of its own (a stutter never slackens it).
+        // a ride-out of its own (a stutter never slackens it). On the
+        // motion stream: stale for the hold, and the channel feed quiet for
+        // the ride-out too (a game still sending its channels is running:
+        // the belt waits taut at its minimum).
         const bool slacken = ac.beltFromG
             ? (rt.beltMotionSeen && rt.beltMotionStaleSec >= ac.onlineHoldTimeoutSec
                && rt.onlineStaleSec >= std::min(ONLINE_STALE_HOLD_SEC, ac.onlineHoldTimeoutSec))
-            : (rt.onlineStaleSec >= ac.onlineHoldTimeoutSec);
+            : (rt.onlineStaleSec >= ac.onlineHoldTimeoutSec && feedQuietFor(ac));
+        if (!slacken && !ac.beltFromG && rt.onlineStaleSec >= ac.onlineHoldTimeoutSec && m_feedQuietSec <= 0.0 && !rt.feedHoldLogged)
+        {
+            rt.feedHoldLogged = true;
+            RT_LOG_INFO("MotionController: Axis %d (belt) motion stale >%.0fs, the channel feed live -- "
+                "holding taut at minimum until it stops too.", i + 1, ac.onlineHoldTimeoutSec);
+        }
         if (slacken)
         {
             rt.interpElapsed  = 0.0;
@@ -2475,7 +2487,7 @@ double MotionController::stepPositionOnline(int i, AxisMotionState& state,
     bool haveData = axisFrameUsable(i, telemetryData);
     if (haveData)
     {
-        rt.onlineStaleSec = 0.0;
+        rt.onlineStaleSec = 0.0; rt.feedHoldLogged = false;
         rt.onlineHadData = true;
         targetMm = decodeTargetMm(i, telemetryData.positions[i]);
     }
@@ -2487,12 +2499,26 @@ double MotionController::stepPositionOnline(int i, AxisMotionState& state,
         // a freshly-started loop with telemetry not yet connected just holds.
         //   phase 1 (< HOLD_SEC):        hold in place, ride out the hiccup
         //   phase 2 (HOLD_SEC..timeout): ease to center (level standby)
-        //   phase 3 (>= onlineHoldTimeout): park
+        //   phase 3 (>= onlineHoldTimeout): park, once the channel feed
+        //                                (NULLCATY / NULLCATX) has been
+        //                                quiet for the ride-out too: a game
+        //                                still sending its channels is
+        //                                running (a sender of channels
+        //                                alone, the motion software
+        //                                stopped), and the post waits at
+        //                                standby, its haptics on it
         // Any returning frame resumes ONLINE tracking seamlessly (the filter
         // slews from wherever it is, braking-clamped). targetMm defaults to
         // the cue's hold (phase 1) unless overridden below.
         rt.onlineStaleSec += m_cycleTimeSec;
-        if (rt.onlineStaleSec >= ac.onlineHoldTimeoutSec)
+        const bool parkNow = rt.onlineStaleSec >= ac.onlineHoldTimeoutSec && feedQuietFor(ac);
+        if (!parkNow && rt.onlineStaleSec >= ac.onlineHoldTimeoutSec && m_feedQuietSec <= 0.0 && !rt.feedHoldLogged)
+        {
+            rt.feedHoldLogged = true;
+            RT_LOG_INFO("MotionController: Axis %d motion stale >%.0fs, the channel feed live -- "
+                "holding at standby until it stops too.", i + 1, ac.onlineHoldTimeoutSec);
+        }
+        if (parkNow)
         {
             rt.interpStart    = rt.currentPos;
             rt.interpTarget   = ac.parkPos;
@@ -2966,6 +2992,10 @@ void MotionController::process(const TelemetryData& telemetryData, MotionOutput&
         m_secsSinceTelemetry = 0.0;
     else if (m_secsSinceTelemetry < 1e9)
         m_secsSinceTelemetry += m_cycleTimeSec;
+    // The channel feed's quiet time (feedQuietFor): fresh = arriving (and,
+    // with host.json's ncxFrozenMs set, changing: a sender repeating one
+    // frame through a pause is then quiet; off by default).
+    m_feedQuietSec = telemetryData.ncxFresh ? 0.0 : std::min(1e9, m_feedQuietSec + m_cycleTimeSec);
 
     // Commissioning test mode: start/stop requests, engine step, completion.
     serviceCommissioning(drives, numHwDrives);
@@ -3120,7 +3150,7 @@ void MotionController::process(const TelemetryData& telemetryData, MotionOutput&
                 // there is no separate planner and no BLENDING->ONLINE handoff.
                 rt.onlineCond.seedState(outPos, 0.0);
                 rt.onlineHadData = false;
-                rt.onlineStaleSec = 0.0;
+                rt.onlineStaleSec = 0.0; rt.feedHoldLogged = false;
                 rt.beltMotionSeen     = false;
                 rt.beltMotionStaleSec = 0.0;
                 // Belt guards: re-seed derivative + net-travel reference at tension-up.

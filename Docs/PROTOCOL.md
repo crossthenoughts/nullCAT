@@ -79,11 +79,14 @@ a bad field is skipped and the values after it close up.
 
 Channel staleness fail-safe: if the channel stream (NULLCATX or NULLCATY)
 stops for 500 ms, all channel-driven behaviour (shift blocking, grind,
-revmatch, haptic effects) goes inert until it returns. The same applies
-when packets keep arriving but no numeric value changes for 2 s (a
+revmatch, haptic effects) goes inert until it returns. Where the
+receiver sets `ncxFrozenMs` (off by default), the same applies when
+packets keep arriving but no numeric value changes for that long (a
 paused game, a sender repeating its last frame): the stream is treated
 as frozen until a value changes. Senders should simply stop sending
-while the game is paused; they need not send anything special.
+while the game is paused; they need not send anything special. A live
+channel stream also keeps the axes at standby when the motion line
+stops: they park only once both have stopped.
 
 ## Line type 3: named channels
 

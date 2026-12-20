@@ -4769,7 +4769,9 @@ int main()
     // min and stays taut however long that lasts. It slackens by itself
     // only once the motion stream has been stale for the hold too (5 s
     // here), after a 2 s ride-out of the g's own; a motion stream never seen
-    // this session never slackens it. A belt on "motion" keeps its ladder.
+    // this session never slackens it. A belt on "motion" waits taut at min
+    // too while the channel feed runs, and slackens once the motion line
+    // has been gone for the hold and the feed for its 2 s ride-out.
     {
         const double G = 9.80665;
         int tick = 0;
@@ -4841,8 +4843,18 @@ int main()
         }
         {
             auto mc = belt("motion");
-            runFor(*mc, 5.5, 0.6, true, false);
-            check(!online(*mc), "I-28 a belt on motion: the motion line gone past the hold, it slackens as before");
+            const double t = runFor(*mc, 30.0, 0.6, true, false);
+            check(online(*mc) && std::fabs(t - 5.0) < 1e-6,
+                  "I-28 a belt on motion: the motion line gone 30 s, the channel feed live: taut at min, still ONLINE");
+            runFor(*mc, 1.5, 0.6, false, false);
+            check(online(*mc), "I-28 ...the feed gone too: held through the 2 s ride-out");
+            runFor(*mc, 0.6, 0.6, false, false);
+            check(!online(*mc), "I-28 ...past it, it slackens");
+        }
+        {
+            auto mc = belt("motion");
+            runFor(*mc, 5.5, 0.6, false, false);
+            check(!online(*mc), "I-28 a belt on motion, no channel feed: the motion line gone past the hold, it slackens as before");
         }
     }
 

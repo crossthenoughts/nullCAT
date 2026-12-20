@@ -930,6 +930,72 @@ private slots:
         QVERIFY2(actual == expected, qPrintable("golden drift, actual: " + actual));
     }
 
+    // ---- A post whose motion stops while the channel feed runs ----
+    // The motion stream stops while the channel feed (NULLCATY / NULLCATX)
+    // is live and changing: the post waits at standby, ONLINE, for as long
+    // as the feed runs; the feed stopping parks it after the 2 s ride-out;
+    // a frozen feed (a paused game resending one frame) is no feed; the
+    // motion coming back resumes tracking; with no feed it parks at the
+    // hold as before. Breaks with the park on the motion alone (it parked
+    // at the 5 s hold with the feed live).
+    void positionStale_channelFeedLive_waitsAtStandby()
+    {
+        const AppConfig cfg = makeAxisConfig("linear_vertical", "csp", "endstop", 100.0, 1.5);   // hold 5 s, 100 Hz
+        auto run = [](MotionController& mc, const TelemetryData& td, int n)
+        { MotionOutput out{}; for (int c = 0; c < n; ++c) { out = MotionOutput{}; mc.process(td, out, nullptr, 0); } return out; };
+        TelemetryData motion{};
+        motion.valid = true; motion.numPositions = 1; motion.packetType = TelemetryPacketType::Motion;
+        motion.positions[0] = 40000.0; motion.ncxFresh = true;
+        TelemetryData feedOnly{}; feedOnly.ncxFresh = true;
+        TelemetryData none{};
+        TelemetryData frozen{}; frozen.ncxFrozen = true;   // arriving, unchanged: not fresh
+        auto parking = [](MotionController& mc)
+        { return mc.getAxisState(0) == AxisMotionState::PARKING || mc.getAxisState(0) == AxisMotionState::PARKED; };
+        auto start = [&](MotionController& mc)
+        { mc.configure(cfg); mc.startHoming(); run(mc, none, 50); run(mc, motion, 100); };
+        {
+            MotionController mc; start(mc);
+            QCOMPARE((int)mc.getAxisState(0), (int)AxisMotionState::ONLINE);
+            const double p1 = run(mc, feedOnly, 3000).positions[0];   // 30 s: the motion gone, the feed live
+            QCOMPARE((int)mc.getAxisState(0), (int)AxisMotionState::ONLINE);
+            const double p2 = run(mc, feedOnly, 200).positions[0];
+            QVERIFY2(std::fabs(p2 - p1) < 1e-6, "the motion gone, the feed live: the post stands at standby");
+            run(mc, none, 150);   // the feed gone 1.5 s: the ride-out
+            QCOMPARE((int)mc.getAxisState(0), (int)AxisMotionState::ONLINE);
+            run(mc, none, 60);    // ...past 2 s
+            QVERIFY2(parking(mc), "the feed gone 2 s as well: the post parks");
+        }
+        {
+            MotionController mc; start(mc);
+            run(mc, frozen, 490);
+            QCOMPARE((int)mc.getAxisState(0), (int)AxisMotionState::ONLINE);
+            run(mc, frozen, 20);
+            QVERIFY2(parking(mc), "a frozen feed (a paused game) is no feed: parked at the 5 s hold");
+        }
+        {
+            MotionController mc; start(mc);
+            const double standby = run(mc, feedOnly, 1000).positions[0];
+            const double back = run(mc, motion, 50).positions[0];
+            QVERIFY2(std::fabs(back - standby) > 1.0, "the motion back while it waited: the post leaves standby for the cue");
+            run(mc, none, 490);
+            QCOMPARE((int)mc.getAxisState(0), (int)AxisMotionState::ONLINE);
+            run(mc, none, 20);
+            QVERIFY2(parking(mc), "the motion back while it waited: tracking again, and then parked at the hold with nothing at all");
+        }
+        {
+            // A hold shorter than the 2 s ride-out (1 s): the feed's own
+            // ride-out is the hold's, as for the motion.
+            AppConfig shortCfg = cfg; shortCfg.drives[0].onlineHoldTimeoutSec = 1.0;
+            MotionController mc; mc.configure(shortCfg); mc.startHoming(); run(mc, none, 50); run(mc, motion, 100);
+            run(mc, feedOnly, 500);
+            QCOMPARE((int)mc.getAxisState(0), (int)AxisMotionState::ONLINE);
+            run(mc, none, 90);
+            QCOMPARE((int)mc.getAxisState(0), (int)AxisMotionState::ONLINE);
+            run(mc, none, 20);
+            QVERIFY2(parking(mc), "a 1 s hold: parked 1 s after the feed stops too");
+        }
+    }
+
     // ---- Stage D golden pin: position-axis lifecycle, byte-identical ----
     // Same technique as the Stage C belt pin: deterministic full lifecycle
     // (no mocks, no clocks), composite string at 17 significant digits =

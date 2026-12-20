@@ -371,7 +371,7 @@ each with:
 | `trackingWnHz` | double | `30.0` | The one feel knob for the ONLINE tracking filter (critically damped 2nd-order follower, only active in `filter` conditioning mode). Group delay is about `2/wn`: 10.6 ms at 30 Hz. Raise for tighter tracking, lower for more smoothing. Capped at 125 Hz. No overshoot at any amplitude: the guarantee comes from the braking-aware velocity clamp, not from jerk. |
 | `unparkTimeSec` | double | `3.0` | Unpark trajectory duration. |
 | `parkTimeSec` | double | `3.0` | Park trajectory duration. |
-| `onlineHoldTimeoutSec` | double | `15.0` | Staged response to lost telemetry. Short dropouts (under ~2 s) are ridden out in place. Beyond that the axis eases to center, and at this timeout it parks. Any returning frame resumes tracking. Arms only after the first valid frame. |
+| `onlineHoldTimeoutSec` | double | `15.0` | Staged response to lost telemetry. Short dropouts (under ~2 s) are ridden out in place. Beyond that the axis eases to center, and at this timeout it parks, once the channel stream (NULLCATY / NULLCATX) has also stopped for 2 s (frozen counts as stopped only with `ncxFrozenMs` set): while a game still sends its channels with the motion line gone (a sender of channels alone, the motion software stopped) the axis waits at center with its haptics, and a belt on `"motion"` waits taut at its minimum. Any returning frame resumes tracking. Arms only after the first valid frame. |
 | `spikeFilterEnabled` | bool | `false` | Reject single-frame jumps larger than `spikeMaxMm`. |
 | `spikeMaxMm` | double | `5.0` | |
 | `torqueMinPct` | double | `5.0` | Torque axes: floor tension while tracking, percent of rated. |

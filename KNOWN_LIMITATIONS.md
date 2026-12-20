@@ -195,7 +195,11 @@ performance, and size, the A6 still comes out favourably.
 - **EtherCAT segment:** one dedicated NIC, no switches with EEE/green
   Ethernet between master and slaves.
 - **Telemetry:** the UDP stream is fire-and-forget; a stopped stream triggers
-  staged standby (hold, ease to center, park), not an instant stop.
+  staged standby (hold, ease to center, park), not an instant stop. While
+  the channel stream (NULLCATY / NULLCATX) keeps arriving, a stopped motion
+  stream ends at standby: the rig parks only once both have stopped. A
+  sender that keeps sending through a pause keeps the rig at standby
+  unless `ncxFrozenMs` is set.
 
 ## Security model: trusted LAN
 
