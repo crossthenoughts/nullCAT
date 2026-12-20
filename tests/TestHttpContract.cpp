@@ -563,6 +563,50 @@ int main()
         const auto readText = [](const std::filesystem::path& p)
         { std::ifstream i(p, std::ios::binary); return std::string(std::istreambuf_iterator<char>(i), std::istreambuf_iterator<char>()); };
         const std::string original = readText(hp);
+        // A sound card's level alone is taken while the cards play: the
+        // save is written and needs no restart. The first host save of the
+        // run, so nothing else is waiting for one (the notice is sticky).
+        // With every changed host save counted as a restart, as before the
+        // level, these two read true.
+        {
+            const std::string lv = post("/api/host", "{\"configVersion\":2,\"audioLevel\":0.4}");
+            check(has(lv, "\"ok\":true") && has(lv, "\"changed\":true") && has(lv, "\"needsRestart\":false"),
+                  "POST /api/host: a sound card level alone is saved and needs no restart");
+            check(QJsonDocument::fromJson(QByteArray::fromStdString(readText(hp))).object().value("audioLevel").toDouble(-1.0) == 0.4,
+                  "POST /api/host: ...and it is in the file");
+            check(has(get("/api/meta"), "\"hostPendingRestart\":false"),
+                  "GET /api/meta: no restart is pending after a level save");
+        }
+        // The desktop's settings window writes host.json itself. A file
+        // written outside the server reads as an edit waiting for a
+        // restart; after a save of its own that needs none it takes the
+        // file as it is (hostFileTaken), and nothing waits. (The file's
+        // time is in whole seconds: the write has to land in a later one.)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+            QJsonObject lv = QJsonDocument::fromJson(QByteArray::fromStdString(readText(hp))).object();
+            lv["audioLevel"] = 0.5;
+            { std::ofstream o(hp, std::ios::binary | std::ios::trunc); o << QJsonDocument(lv).toJson().toStdString(); }
+            check(web.hostRestartPending() && has(get("/api/meta"), "\"hostPendingRestart\":true"),
+                  "host.json written outside the server reads as waiting for a restart");
+            web.hostFileTaken();
+            check(!web.hostRestartPending() && has(get("/api/meta"), "\"hostPendingRestart\":false"),
+                  "hostFileTaken: the file as it is now is taken, nothing waits");
+        }
+        // ...and an edit made outside that does wait keeps waiting through
+        // a level save: the save moves the file's time, so the look is
+        // taken before the write. Without it the notice went out here.
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+            QJsonObject ed = QJsonDocument::fromJson(QByteArray::fromStdString(readText(hp))).object();
+            ed["logMinLevel"] = QStringLiteral("debug");
+            { std::ofstream o(hp, std::ios::binary | std::ios::trunc); o << QJsonDocument(ed).toJson().toStdString(); }
+            check(has(get("/api/meta"), "\"hostPendingRestart\":true"), "an edit of host.json made outside is waiting for a restart");
+            const std::string lv2 = post("/api/host", "{\"configVersion\":2,\"audioLevel\":0.6}");
+            check(has(lv2, "\"ok\":true") && has(lv2, "\"changed\":true") && has(lv2, "\"needsRestart\":true")
+                  && has(get("/api/meta"), "\"hostPendingRestart\":true"),
+                  "POST /api/host: a level save on top of an edit made outside leaves that edit waiting");
+        }
         QJsonObject h = QJsonDocument::fromJson(QByteArray::fromStdString(original)).object();
         h["gpioEstopPin"] = 5;
         h["rtCore"] = 7;
@@ -572,6 +616,7 @@ int main()
         const QJsonObject after = QJsonDocument::fromJson(QByteArray::fromStdString(readText(hp))).object();
         check(has(r, "\"ok\":true") && after.value("nicName").toString() == "eth9" && after.value("logMinLevel").toString() == "info",
               "POST /api/host: the page's fields land");
+        check(has(r, "\"needsRestart\":true"), "POST /api/host: any other host setting waits for a restart");
         check(after.value("gpioEstopPin").toInt() == 5 && after.value("rtCore").toInt() == 7
               && after.value("webAllowedHosts").toArray().size() == 1,
               "POST /api/host: every host key the page does not send stays (e-stop pin, loop CPU, allowed hosts)");

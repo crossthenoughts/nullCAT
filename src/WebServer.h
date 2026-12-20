@@ -81,6 +81,21 @@ public:
     void setTelemetry(TelemetryInput* s)              { m_telemetry     = s; }
     // The shaker sound card (status, device list, tone test); may be null.
     void setShakerOutput(haptics::ShakerBank* s)      { m_shakers       = s; }
+    // A saved card list's levels, to the cards that are playing: the one
+    // way in for the web's host save and the desktop's settings window
+    // (ShakerBank::applyCardLevels has the rule). Any thread. Returns how
+    // many cards took one.
+    int applyCardLevels(const std::vector<AppConfig::AudioDevice>& cards)
+    { return m_shakers ? m_shakers->applyCardLevels(haptics::ShakerBank::specsFrom(cards)) : 0; }
+    // host.json and the restart it may be waiting for, as GET /api/meta
+    // reports it: a web save that needs one, or a file newer than the last
+    // one this process wrote or took. For the desktop's settings window,
+    // which writes host.json itself: asked BEFORE its save...
+    bool hostRestartPending() const;
+    // ...and called after a save of its that needs no restart (a sound
+    // card's level alone) when nothing was waiting before: the file as it
+    // is now is taken, so its new time does not read as an edit to pick up.
+    void hostFileTaken();
     void setPort(int port)                      { m_port       = port; }
     // Bind address. Defaults to 127.0.0.1 (loopback - no firewall prompt).
     // Set to "0.0.0.0" to allow remote access (RPi headless, phone, etc.)
@@ -251,6 +266,12 @@ private:
     // none can read a half-written file. Never held across a motion
     // command or another lock; mutable for the const readers.
     mutable std::mutex m_profilesIo;
+    // One host save at a time: the file write and the card levels it
+    // applies stay one step (two saves at once could leave the file with
+    // one level and the card playing the other).
+    std::mutex m_hostIo;
+    // The pending rule of GET /api/meta for one file (see m_rigNeedsInit).
+    bool filePending(const char* which, bool flag, long long known) const;
     std::string       m_lastIdentity;        // "car|game" last looked up
     bool loadProfile(const std::string& name, std::string& err);
     bool snapshotProfile(const std::string& name, std::string& err);

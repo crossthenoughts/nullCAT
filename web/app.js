@@ -595,7 +595,7 @@ function setField(id,v){ const el=$(id); if(!el||v==null) return; if(el.type==='
 // host.json inputs - disabled when a native app owns host (hostOwner==="native").
 const HOST_INPUT_IDS=['cf-authen','cf-authtok','cf-sim','cf-nic','cf-hz','cf-wd','cf-dc','cf-bind','cf-wport','cf-sport','cf-sbind',
   'cf-loglvl','cf-logfile','cf-logcon','cf-diag','cf-temppoll','cf-cmdsync','cf-wkccyc','cf-wkcthr','cf-capscan','cf-gpiomode','cf-ledtest',
-  'cf-showdev','cf-shakers','cf-audiodev','cf-audioch','cf-audiodev2','cf-audioch2'];
+  'cf-showdev','cf-shakers','cf-audiodev','cf-audioch','cf-audiolvl','cf-audiodev2','cf-audioch2','cf-audiolvl2'];
 function applyHostOwnership(){
   const native=(meta.hostOwner==='native');
   // Ownership as labeled groups, not mysteriously-greyed fields: every group
@@ -837,9 +837,9 @@ async function loadConfig(){
     setField('cf-showdev',host.webShowDevices);
     setField('cf-shakers',host.shakersEnabled);
     // The device list form wins when present; the simple pair is device 1.
-    const ad=Array.isArray(host.audioDevices)&&host.audioDevices.length?host.audioDevices:[{device:host.audioDevice||'',channels:host.audioChannels||2}];
-    setField('cf-audiodev',ad[0].device||''); setField('cf-audioch',ad[0].channels||2);
-    setField('cf-audiodev2',ad[1]?(ad[1].device||''):''); setField('cf-audioch2',ad[1]?(ad[1].channels||2):2);
+    const ad=shakerCards(host);
+    setField('cf-audiodev',ad[0].device||''); setField('cf-audioch',ad[0].channels||2); setField('cf-audiolvl',shakerCardLevel(ad[0]));
+    setField('cf-audiodev2',ad[1]?(ad[1].device||''):''); setField('cf-audioch2',ad[1]?(ad[1].channels||2):2); setField('cf-audiolvl2',shakerCardLevel(ad[1]));
     shakerDevicesLoad();
     setField('cf-authen',!!host.webAuthToken); setField('cf-authtok',host.webAuthToken||'');
     // rig.global fields (portable feel/policy)
@@ -880,6 +880,7 @@ function clampDriveFields(){
 }
 async function saveConfig(){
   const st=$('cfgStatus'); if(!cfgObj) cfgObj={};
+  shakerLevelFieldsSettle();   // before the fields are read (dirtyState) and taken as the new baseline
   const clamped=clampDriveFields();
   if(clamped){ const s=$('axisSel'); if(s) renderAxisFields(+s.value||0); }
   // rig.json (web owns it on both platforms)
@@ -950,7 +951,7 @@ async function saveConfig(){
         wkcValidationThreshold:+$('cf-wkcthr').value, enableCapabilityScan:$('cf-capscan').checked,
         gpioMode:$('cf-gpiomode').value, gpioEnabled:($('cf-gpiomode').value!=='off'),
         webShowDevices:$('cf-showdev').checked,
-        shakersEnabled:$('cf-shakers').checked, audioDevice:$('cf-audiodev').value.trim(), audioChannels:Math.max(1,Math.min(8,+$('cf-audioch').value||2)),
+        shakersEnabled:$('cf-shakers').checked, audioDevice:$('cf-audiodev').value.trim(), audioChannels:Math.max(1,Math.min(8,+$('cf-audioch').value||2)), audioLevel:shakerLevelField(0),
         audioDevices:shakerDeviceList() };
       const hr=await fetch(API+'/api/host',{method:'POST',body:JSON.stringify(host)}); hj=await hr.json();
       if(!hj.ok){ st.textContent='✗ host: '+(hj.error||'save failed'); st.style.color='var(--danger)'; return; }
@@ -965,7 +966,7 @@ async function saveConfig(){
     if(rj.needsInit) owed.push('re-initialize EtherCAT to apply axis/rig settings');
     if(hj&&hj.needsRestart) owed.push(restart+' to apply host settings');
     const applyMsg=owed.length?'Saved ✓ '+owed.join('; ')+'.'
-                  :(rj.changed?'Saved ✓ applied live.':'Saved ✓ nothing changed.');
+                  :((rj.changed||(hj&&hj.changed))?'Saved ✓ applied live.':'Saved ✓ nothing changed.');
     st.textContent=applyMsg+(clamped?` (${clamped} field${clamped>1?'s':''} clamped to safe range)`:''); st.style.color='var(--ok)';
     { const m=$('devMsg'); if(m&&m.textContent.startsWith('SAVE REFUSED')) m.textContent='Saved.'; }
     if(hm){ hm.textContent=dirty.haptics?(rj.changed?'Saved - haptics applied live.':'Saved.'):''; setTimeout(()=>{ if(hm.textContent.startsWith('Saved')) hm.textContent=''; },4000); }
@@ -1636,16 +1637,45 @@ function shkStaleCard2(list){
 // kept with an empty name it was the system default opened as a second
 // card, which took shaker numbers (and one over eight refused the save).
 function shakerDeviceList(){
-  const out=[{device:$('cf-audiodev').value.trim(),channels:Math.max(1,Math.min(8,+$('cf-audioch').value||2))}];
+  const out=[{device:$('cf-audiodev').value.trim(),channels:Math.max(1,Math.min(8,+$('cf-audioch').value||2)),level:shakerLevelField(0)}];
   const d2=$('cf-audiodev2');
-  if(d2&&d2.value.trim()) out.push({device:d2.value.trim(),channels:Math.max(1,Math.min(8,+$('cf-audioch2').value||2))});
+  if(d2&&d2.value.trim()) out.push({device:d2.value.trim(),channels:Math.max(1,Math.min(8,+$('cf-audioch2').value||2)),level:shakerLevelField(1)});
   return out;
+}
+// The cards a host object names: the list when it has one, else the simple
+// single-card fields as card 1 (the server's rule, AppConfig::shakerDevices).
+function shakerCards(host){
+  const h=host||{};
+  return Array.isArray(h.audioDevices)&&h.audioDevices.length?h.audioDevices:[{device:h.audioDevice||'',channels:h.audioChannels||2,level:h.audioLevel}];
+}
+// A card's level as its file entry has it: 0 to 1, full (1) when the entry
+// has none (a file from before the setting), there is no such card, or it
+// is not a number (the controller runs such an entry at full too).
+function shakerCardLevel(card){
+  const v=card?card.level:undefined;
+  return (typeof v==='number'&&Number.isFinite(v))?Math.max(0,Math.min(1,v)):1;
+}
+// The level a card's field holds, for a save. An empty or unreadable field
+// keeps the level it had, as loaded or as last saved (the baseline): read
+// as full it would turn a card up by itself.
+function shakerLevelField(i){
+  const id=i?'cf-audiolvl2':'cf-audiolvl', e=$(id), v=e?parseFloat(e.value):NaN;
+  if(Number.isFinite(v)) return Math.max(0,Math.min(1,v));
+  const was=cfgBaseline?parseFloat(cfgBaseline.fields[id]):NaN;
+  return Number.isFinite(was)?Math.max(0,Math.min(1,was)):1;
+}
+// Before a save is read: each level field shows the level it will post (an
+// emptied one the level it had, one out of range its nearest end). What is
+// saved is then what is shown, and the baseline a save leaves always holds
+// a level to fall back on.
+function shakerLevelFieldsSettle(){
+  for(const i of [0,1]){ const e=$(i?'cf-audiolvl2':'cf-audiolvl'); if(e) e.value=String(shakerLevelField(i)); }
 }
 // Shaker channels the host exposes (0 when shakers are off): the sum over
 // the devices, capped at 8.
 function hapShakerCount(){
   if(!cfgObj||!cfgObj.shakersEnabled) return 0;
-  const ad=Array.isArray(cfgObj.audioDevices)&&cfgObj.audioDevices.length?cfgObj.audioDevices:[{channels:cfgObj.audioChannels||2}];
+  const ad=shakerCards(cfgObj);
   return Math.max(0,Math.min(8,ad.reduce((t,d)=>t+Math.max(1,Math.min(8,+d.channels||2)),0)));
 }
 // Host settings: the playback devices the backend sees, for the two
@@ -1716,6 +1746,9 @@ function shakerStatus(s){
     const want=d.channelsWanted||d.channels, short=d.channels<want;
     let h='<div class="sk-dv"><span class="lamp '+((short||d.systemDefault)?'warn':'ok')+'"></span><span class="vt">'+name+'</span>'
       +kv(d.channels>1?'shakers':'shaker',d.channels>1?(f+1)+'-'+(f+d.channels):String(f+1));
+    // A card turned down (its level, host.json): said on its line, so quiet
+    // shakers are not a puzzle later.
+    if(Number.isFinite(d.cardLevel)&&d.cardLevel<0.999) h+=kv('level',(+d.cardLevel).toFixed(2));
     if(short) h+=kv('',d.channels+' of '+want+' channels: '+(want-d.channels>1?'shakers '+(f+d.channels+1)+'-'+(f+want):'shaker '+(f+want))+' silent','warn');
     h+=kv('rate',d.rate+' Hz')+kv('latency',(d.latencyMs!=null?d.latencyMs:d.bufferMs)+' ms')+kv('card',d.bufferMs+' ms')
       +kv('underruns',d.underruns|0,d.underruns>0?'warn':'');
@@ -1771,7 +1804,7 @@ function shkMapSync(){
                         :has2?rng(n1+1,n1+n2):'';
           m1.classList.toggle('warn',null2||stale2); }
   document.querySelectorAll('[data-shq]').forEach(b=>{ b.disabled=d1.disabled; b.classList.toggle('on',d1.value.trim()===b.dataset.shq); });
-  const hint=d1.disabled?'the sound cards are set in the desktop app':'device and channel changes apply after a restart';
+  const hint=d1.disabled?'the sound cards are set in the desktop app':'device and channel changes apply after a restart, a level at Save';
   for(const id of ['shkHeadHint','shkCardsHint']){ const e=$(id); if(e) e.textContent=hint; }
   const sk=$('cf-shakers'), t=$('shkKeyT'); if(sk&&t) t.textContent=sk.checked?'Shakers on':'Shakers off';
 }

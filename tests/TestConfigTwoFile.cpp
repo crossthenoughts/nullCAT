@@ -628,6 +628,150 @@ private slots:
                  "...and the same save with card 2 taken out goes through");
     }
 
+    // A level per sound card (host.json): read from the list and from the
+    // simple single-card form, full when a file has none, written back,
+    // and out of range it refuses the host save and nothing else.
+    void cardLevel_roundTripOlderFilesAndRange()
+    {
+        QTemporaryDir dir; QVERIFY(dir.isValid());
+        Config seed; QVERIFY(seed.load(anchor(dir).toStdString()));   // cold start: a valid pair
+        const QString hp = dir.path() + "/host.json";
+        QJsonObject host = readObj(hp);
+        QCOMPARE(host.value("audioLevel").toDouble(-1.0), 1.0);   // a new file: full
+
+        // The simple form: audioLevel is card 1's.
+        host["shakersEnabled"] = true; host["audioDevice"] = "null"; host["audioLevel"] = 0.4;
+        writeText(hp, QJsonDocument(host).toJson());
+        { Config c; QVERIFY(c.load(anchor(dir).toStdString()));
+          QCOMPARE(static_cast<int>(c.get().shakerDevices().size()), 1);
+          QCOMPARE(c.get().shakerDevices()[0].level, 0.4); }
+
+        // The list: each card its own; an entry with no level (a file from
+        // before the setting) is full; the list wins over the simple form.
+        QJsonArray devs;
+        { QJsonObject d; d["device"] = "null"; d["channels"] = 2; d["level"] = 0.3; devs.append(d); }
+        { QJsonObject d; d["device"] = "USB Audio"; d["channels"] = 2; devs.append(d); }
+        host["audioDevices"] = devs;
+        writeText(hp, QJsonDocument(host).toJson());
+        Config cfg; QVERIFY(cfg.load(anchor(dir).toStdString()));
+        const std::vector<AppConfig::AudioDevice> cards = cfg.get().shakerDevices();
+        QCOMPARE(static_cast<int>(cards.size()), 2);
+        QCOMPARE(cards[0].level, 0.3);
+        QCOMPARE(cards[1].level, 1.0);
+        QVERIFY2(cfg.loadWarnings().empty(), "levels in range load without a warning");
+        // Written back as read (the save used to rebuild each entry from
+        // device and channels alone).
+        cfg.get().audioDevices[1].level = 0.65;
+        cfg.get().audioLevel = 0.45;   // changed in memory, so the file's own 0.4 kept by the merge would not pass
+        QVERIFY(cfg.saveHost(anchor(dir).toStdString()));
+        const QJsonArray saved = readObj(hp).value("audioDevices").toArray();
+        QCOMPARE(saved.size(), 2);
+        QCOMPARE(saved[0].toObject().value("level").toDouble(-1.0), 0.3);
+        QCOMPARE(saved[1].toObject().value("level").toDouble(-1.0), 0.65);
+        QCOMPARE(readObj(hp).value("audioLevel").toDouble(-1.0), 0.45);
+        // A level written as text is no level: full, as a file without one.
+        { QJsonObject d = devs[0].toObject(); d["level"] = "0.3"; QJsonArray txt = devs; txt[0] = d; QJsonObject h2 = host; h2["audioDevices"] = txt;
+          QCOMPARE(Config::shakerCardsOfHostBody(QJsonDocument(h2).toJson().toStdString())[0].level, 1.0); }
+
+        // Out of range in the file: loads (it runs clamped), warned by
+        // name, validates (Initialize, rig saves, profiles are not
+        // refused), and only a host save that carries it is refused.
+        { QJsonObject d = devs[1].toObject(); d["level"] = 1.5; devs[1] = d; }
+        host["audioDevices"] = devs;
+        writeText(hp, QJsonDocument(host).toJson());
+        Config bad; QVERIFY2(bad.load(anchor(dir).toStdString()), "a level out of range loads");
+        bool warned = false;
+        for (const std::string& w : bad.loadWarnings()) warned = warned || (w.find("host.json: audioDevices[1].level") == 0);
+        QVERIFY2(warned, "...with a warning that names the card");
+        QVERIFY2(bad.get().validate().empty(), "...and the config validates");
+        const std::vector<std::string> he = Config::validateHostBody(anchor(dir).toStdString(), QJsonDocument(host).toJson().toStdString());
+        QVERIFY2(he.size() == 1 && he[0].find("audioDevices[1].level out of range [0, 1]") != std::string::npos,
+                 "a host save with a level out of range is refused, for that alone");
+        host["audioLevel"] = -0.1;
+        { QJsonObject d = devs[1].toObject(); d["level"] = 1.0; devs[1] = d; }
+        host["audioDevices"] = devs;
+        const std::vector<std::string> he2 = Config::validateHostBody(anchor(dir).toStdString(), QJsonDocument(host).toJson().toStdString());
+        QVERIFY2(he2.size() == 1 && he2[0].find("audioLevel out of range [0, 1]") != std::string::npos,
+                 "...and so is the single-card level");
+        host["audioLevel"] = 0.0;
+        QVERIFY2(Config::validateHostBody(anchor(dir).toStdString(), QJsonDocument(host).toJson().toStdString()).empty(),
+                 "0 and 1, the ends of the range, are taken");
+    }
+
+    // Which host saves need a restart: all of them but a change of the
+    // cards' levels alone (those are taken while the cards play). With a
+    // level counted as a change of the cards, every level save lit the
+    // restart notice; with a change of the cards not counted, a new card
+    // was said to be live when it was not.
+    void hostChange_onlyCardLevelsNeedNoRestart()
+    {
+        const auto body = [](const QJsonObject& o) { return QJsonDocument(o).toJson().toStdString(); };
+        const auto card = [](const char* device, int channels, double level)
+        { QJsonObject d; d["device"] = device; d["channels"] = channels; if (level >= 0.0) d["level"] = level; return d; };
+        QJsonObject a;
+        a["nicName"] = "eth0"; a["shakersEnabled"] = true; a["audioDevice"] = "USB Audio"; a["audioChannels"] = 2;
+        { QJsonArray devs; devs.append(card("USB Audio", 2, -1.0)); devs.append(card("CA7", 4, -1.0)); a["audioDevices"] = devs; }
+
+        QVERIFY2(!Config::hostChangeNeedsRestart(body(a), body(a)), "the same file: no restart");
+        QJsonObject b = a;
+        { QJsonArray devs; devs.append(card("USB Audio", 2, 0.3)); devs.append(card("CA7", 4, 0.8)); b["audioDevices"] = devs; }
+        b["audioLevel"] = 0.3;
+        QVERIFY2(!Config::hostChangeNeedsRestart(body(a), body(b)), "the cards' levels alone: no restart");
+        QVERIFY2(!Config::hostChangeNeedsRestart(body(b), body(a)), "...either way round");
+
+        QJsonObject c = b; c["nicName"] = "eth1";
+        QVERIFY2(Config::hostChangeNeedsRestart(body(a), body(c)), "a level and another setting: restart");
+        QJsonObject d = b;
+        { QJsonArray devs; devs.append(card("USB Audio", 2, 0.3)); devs.append(card("CA7", 2, 0.8)); d["audioDevices"] = devs; }
+        QVERIFY2(Config::hostChangeNeedsRestart(body(a), body(d)), "a card's channel count: restart");
+        QJsonObject e = b;
+        { QJsonArray devs; devs.append(card("USB Audio", 2, 0.3)); devs.append(card("Other", 4, 0.8)); e["audioDevices"] = devs; }
+        QVERIFY2(Config::hostChangeNeedsRestart(body(a), body(e)), "a card's name: restart");
+        QJsonObject f = b;
+        { QJsonArray devs; devs.append(card("USB Audio", 2, 0.3)); f["audioDevices"] = devs; }
+        QVERIFY2(Config::hostChangeNeedsRestart(body(a), body(f)), "a card taken out: restart");
+        QJsonObject g = a; g["shakersEnabled"] = false;
+        QVERIFY2(Config::hostChangeNeedsRestart(body(a), body(g)), "shakers switched off: restart");
+
+        // The simple form and a list that names the same one card are the
+        // same card (a page's first save of an older file writes the list).
+        QJsonObject s1; s1["audioDevice"] = "USB Audio"; s1["audioChannels"] = 2;
+        QJsonObject s2 = s1; { QJsonArray devs; devs.append(card("USB Audio", 2, 0.5)); s2["audioDevices"] = devs; } s2["audioLevel"] = 0.5;
+        QVERIFY2(!Config::hostChangeNeedsRestart(body(s1), body(s2)), "the single-card form to a list with that card and a level: no restart");
+        QJsonObject s3 = s1; { QJsonArray devs; devs.append(card("USB Audio", 4, 0.5)); s3["audioDevices"] = devs; }
+        QVERIFY2(Config::hostChangeNeedsRestart(body(s1), body(s3)), "...to a list with other channels: restart");
+
+        QVERIFY2(Config::hostChangeNeedsRestart("not json", body(a)) && Config::hostChangeNeedsRestart(body(a), "[1]"),
+                 "a body that is no object: restart (nothing is taken live from it)");
+
+        // The cards of a body, each with its level.
+        const std::vector<AppConfig::AudioDevice> cards = Config::shakerCardsOfHostBody(body(b));
+        QCOMPARE(static_cast<int>(cards.size()), 2);
+        QCOMPARE(cards[0].device, std::string("USB Audio")); QCOMPARE(cards[0].level, 0.3);
+        QCOMPARE(cards[1].channels, 4);                      QCOMPARE(cards[1].level, 0.8);
+        const std::vector<AppConfig::AudioDevice> one = Config::shakerCardsOfHostBody(body(s1));
+        QCOMPARE(static_cast<int>(one.size()), 1);
+        QCOMPARE(one[0].level, 1.0);
+        QVERIFY(Config::shakerCardsOfHostBody("not json").empty());
+
+        // The same rule for two configs (the desktop's settings window,
+        // before and after OK).
+        AppConfig before;
+        before.shakersEnabled = true; before.audioDevice = "USB Audio"; before.audioChannels = 2;
+        before.audioDevices = { { "USB Audio", 2, 1.0 }, { "CA7", 4, 1.0 } };
+        AppConfig after = before;
+        QVERIFY2(!Config::hostChangeNeedsRestart(before, after), "two configs the same: no restart");
+        after.audioLevel = 0.3; after.audioDevices[0].level = 0.3; after.audioDevices[1].level = 0.8;
+        QVERIFY2(!Config::hostChangeNeedsRestart(before, after), "two configs, the cards' levels alone: no restart");
+        AppConfig other = after; other.audioDevices[1].channels = 2;
+        QVERIFY2(Config::hostChangeNeedsRestart(before, other), "two configs, a card's channel count: restart");
+        other = after; other.webPort = before.webPort + 1;
+        QVERIFY2(Config::hostChangeNeedsRestart(before, other), "two configs, a level and the web port: restart");
+        // A rig setting is not the host's: it does not count.
+        other = after; other.hapticsMasterGain = before.hapticsMasterGain * 0.5;
+        QVERIFY2(!Config::hostChangeNeedsRestart(before, other), "two configs, a rig setting and a level: no restart for the host");
+    }
+
     void effectStatus_recordsAndPersists()
     {
         using haptics::Effect; using haptics::effectInfo;

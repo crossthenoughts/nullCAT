@@ -324,7 +324,7 @@ body[data-view="setup"] .ws{display:none}body[data-view="setup"] .su{display:gri
 .shkp{container:shk/inline-size;display:flex;flex-direction:column;gap:16px;padding-top:4px}
 .sk-cards{padding-bottom:12px}
 .sk-cards.host-owned{opacity:1}.sk-cards.host-owned .sk-cr{opacity:.72}
-.sk-cr{display:grid;grid-template-columns:52px minmax(160px,1fr) 196px 86px 150px;gap:10px;align-items:center;min-height:38px}
+.sk-cr{display:grid;grid-template-columns:52px minmax(160px,1fr) 196px 86px 104px 150px;gap:10px;align-items:center;min-height:38px}
 .sk-cr .inp{width:100%;height:28px}.sk-cr .inp.dirty{outline:1px solid var(--warn)}
 .ni{display:inline-flex;align-items:center;gap:6px;min-width:0}.ni .inp{width:56px}
 .sk-map{font:500 11.5px var(--mono);color:var(--silk);white-space:nowrap}
@@ -427,8 +427,10 @@ body[data-view="setup"] .ws{display:none}body[data-view="setup"] .su{display:gri
 /* a narrow EQ column: each band's kind on a line of its own */
 @container skeq (max-width:820px){.sk-bh{grid-template-areas:"n . k" "t t t";row-gap:5px}.sk-bn{grid-area:n}.sk-bh select{grid-area:t}.sk-bh .key{grid-area:k}}
 @container shk (max-width:960px){.sk-eb{grid-template-columns:minmax(0,1fr)}.sk-cp{box-shadow:inset 0 1px 0 var(--edge)}.sk-cpv{max-width:300px}.sk-hh{display:none}}
-@container shk (max-width:760px){.sk-bands{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.sk-cr{grid-template-columns:52px minmax(0,1fr) 86px;grid-template-areas:"l i n" ". q q" ". m m";row-gap:4px;padding:3px 0}
-  .sk-cr>.lab{grid-area:l}.sk-cr>.inp{grid-area:i}.sk-cr>.ni{grid-area:n}.sk-cr>.row{grid-area:q}.sk-cr>.sk-map{grid-area:m}.sk-cr>.row:empty,.sk-cr>.sk-map:empty{display:none}
+/* The card rows stack before the rest of the page narrows: six columns need 798px in a group with 12px each side, and the name field as much room as it had with five. */
+@container shk (max-width:880px){.sk-cr{grid-template-columns:52px minmax(0,1fr) 86px;grid-template-areas:"l i n" ". q q" ". v v" ". m m";row-gap:4px;padding:3px 0}
+  .sk-cr>.lab{grid-area:l}.sk-cr>.inp{grid-area:i}.sk-cr>.ni{grid-area:n}.sk-cr>.ni.sk-cdl{grid-area:v}.sk-cr>.row{grid-area:q}.sk-cr>.sk-map{grid-area:m}.sk-cr>.row:empty,.sk-cr>.sk-map:empty{display:none}}
+@container shk (max-width:760px){.sk-bands{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
   .sk-eh{flex-wrap:wrap;padding:8px 10px;row-gap:6px}.sk-now{min-width:0}}
 @media(max-width:900px){#shkHeadHint{display:none}.sk-gth{display:inline;white-space:normal}}
 /* provisioning reference */

@@ -29,6 +29,7 @@ struct ShakerDeviceSpec
 {
     std::string device;      // name substring, "" = default, "null" = no hardware
     int         channels = 2;
+    double      level = 1.0; // the card's level, 0..1 of full: every shaker on it, the last thing before the card
 };
 
 class ShakerBank
@@ -48,6 +49,9 @@ public:
             s.base = base;
             s.want = std::max(1, std::min(MAX_SHAKER_OUT - base, sp.channels));
             s.spec = sp;
+            s.spec.level = cardLevelIn(sp.level);
+            // The card's level before it starts, so its first frame is at it.
+            for (int c = 0; c < s.want; ++c) s.out->setGain(c, s.spec.level);
             // The shaping set so far, staged before the card starts: its
             // first callback takes it at once (no glide in from flat).
             {
@@ -102,6 +106,55 @@ public:
         return false;
     }
 
+    // The level a card is run at: 0..1 of full (it only turns a card down:
+    // ShakerDsp applies it after the clip, as the card's own volume would);
+    // not a number is full.
+    static double cardLevelIn(double level) { return std::isfinite(level) ? std::max(0.0, std::min(1.0, level)) : 1.0; }
+    // Any thread, while the cards play: one card's level (device 0 is the
+    // first card), taken by its audio thread at the next frame and kept
+    // when the card is opened again. The card's output holds it (atomic);
+    // nothing of the slot is written. False when there is no such card.
+    bool setCardLevel(int device, double level)
+    {
+        if (device < 0 || device >= static_cast<int>(m_slots.size())) return false;
+        const Slot& s = m_slots[static_cast<size_t>(device)];
+        if (!s.out) return false;
+        const double g = cardLevelIn(level);
+        for (int c = 0; c < s.want; ++c) s.out->setGain(c, g);
+        return true;
+    }
+    double cardLevel(int device) const
+    {
+        if (device < 0 || device >= static_cast<int>(m_slots.size())) return 0.0;
+        const Slot& s = m_slots[static_cast<size_t>(device)];
+        return s.out ? s.out->gain(0) : 0.0;
+    }
+    // The levels of a saved card list, to the cards that are running: a
+    // card takes its level only where the list still has the same card in
+    // the same place (name and channel count as it was opened). A list
+    // whose cards changed waits for the restart that opens them, and its
+    // levels with it. Returns how many cards took one.
+    int applyCardLevels(const std::vector<ShakerDeviceSpec>& specs)
+    {
+        int n = 0;
+        for (size_t i = 0; i < specs.size() && i < m_slots.size(); ++i)
+        {
+            const Slot& s = m_slots[i];
+            if (s.spec.device == specs[i].device && s.spec.channels == specs[i].channels
+                && setCardLevel(static_cast<int>(i), specs[i].level)) ++n;
+        }
+        return n;
+    }
+    // A settings card list (anything with device, channels and level) as
+    // the specs open() and applyCardLevels() take: the one conversion.
+    template <class Card>
+    static std::vector<ShakerDeviceSpec> specsFrom(const std::vector<Card>& cards)
+    {
+        std::vector<ShakerDeviceSpec> specs;
+        for (const Card& d : cards) specs.push_back({ d.device, d.channels, d.level });
+        return specs;
+    }
+
     // Any device open?
     bool anyOpen() const { for (const Slot& s : m_slots) if (s.out && s.out->isOpen()) return true; return false; }
     int  totalChannels() const { return m_total; }
@@ -141,6 +194,7 @@ public:
         uint64_t underruns = 0;
         uint32_t volumeResets = 0;   // Windows: the card turned down while open and put back to full
         bool   systemDefault = false; // ALSA: open on the default route, not the card itself (shared, stereo, a long buffer)
+        double cardLevel = 1.0;      // the card's level, 0..1 of full (host.json), as it plays now
         int    fill = 0;
         std::vector<float> levels;
         std::vector<float> gr;       // the compressor's gain reduction per channel, dB
@@ -162,6 +216,7 @@ public:
                 i.sampleRate = s.out->sampleRate(); i.bufferMs = s.out->bufferMs(); i.latencyMs = s.out->latencyMs();
                 i.underruns = s.out->underruns(); i.fill = s.out->fill(); i.volumeResets = s.out->volumeResets();
                 i.systemDefault = i.open && s.out->systemDefault();
+                i.cardLevel = s.out->gain(0);
                 for (int c = 0; c < s.want; ++c)
                 {
                     const bool live = i.open && c < i.channels;

@@ -768,9 +768,19 @@ void MainWindow::onApplicationSettings()
 
     m_config->get() = newCfg;
 
+    // The web page's restart notice reads a host.json newer than the one
+    // this process took as an edit to pick up. Asked before the save moves
+    // the file's time: a save that changes no more than the sound cards'
+    // levels (taken below, while the cards play) leaves nothing waiting,
+    // so the file is then taken as it is. Any other save, or one on top of
+    // an edit that already waited, leaves the notice.
+    const bool hostWaited = m_webServer && m_webServer->hostRestartPending();
     QString cfgPath = QCoreApplication::applicationDirPath() + "/config.json";
     if (m_config->saveHost(cfgPath.toStdString()))   // Qt owns host.json only; web owns rig.json
+    {
         LOG_INFO("Application settings saved.");
+        if (m_webServer && !hostWaited && !Config::hostChangeNeedsRestart(oldCfg, newCfg)) m_webServer->hostFileTaken();
+    }
     else
         LOG_WARNING("Could not save config.json - changes active until restart.");
 
@@ -828,14 +838,11 @@ void MainWindow::onApplicationSettings()
             : std::string("Application settings: control loop not pinned (from the next loop start)."));
     }
 
-    // The shaker cards open once, at start (main.cpp): a change waits for it.
-    bool shakersChanged = (newCfg.shakersEnabled != oldCfg.shakersEnabled);
-    {
-        const auto a = oldCfg.shakerDevices(), b = newCfg.shakerDevices();
-        shakersChanged = shakersChanged || a.size() != b.size();
-        for (size_t i = 0; i < a.size() && i < b.size(); ++i)
-            shakersChanged = shakersChanged || a[i].device != b[i].device || a[i].channels != b[i].channels;
-    }
+    // The shaker cards open once, at start (main.cpp): a change waits for
+    // it. A card's level alone is taken now, by the cards that are playing.
+    const bool shakersChanged = (newCfg.shakersEnabled != oldCfg.shakersEnabled)
+                             || !AppConfig::sameCards(oldCfg.shakerDevices(), newCfg.shakerDevices());
+    if (m_webServer) m_webServer->applyCardLevels(newCfg.shakerDevices());
     if (shakersChanged)
         LOG_INFO("Application settings: shaker settings saved -- they apply at the next nullCAT start.");
 

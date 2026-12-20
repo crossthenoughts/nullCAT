@@ -178,7 +178,7 @@ void ApplicationSettingsDialog::buildUI()
     m_checkShakers->setToolTip(
         "Play the haptic effects routed to shakers through a sound card's outputs.");
     fShk->addRow("", m_checkShakers);
-    const auto deviceRow = [](QComboBox*& combo, QSpinBox*& spin) -> QWidget*
+    const auto deviceRow = [](QComboBox*& combo, QSpinBox*& spin, QDoubleSpinBox*& level) -> QWidget*
     {
         combo = new QComboBox();
         combo->setEditable(true);   // a name may also be typed: any card whose name contains it
@@ -188,30 +188,40 @@ void ApplicationSettingsDialog::buildUI()
         spin->setRange(1, 8);
         spin->setSuffix(" ch");
         spin->setToolTip("How many of the card's outputs carry shakers (a stereo card: 2).");
+        level = new QDoubleSpinBox();
+        level->setRange(0.0, 1.0);
+        level->setSingleStep(0.05);
+        level->setDecimals(2);
+        level->setPrefix("level ");
+        level->setToolTip("The card's level, 0 to 1: it turns every shaker on the card down, as the card's own volume would. 1 is the card at full; "
+                          "lower it for a card that plays louder than another machine's. Taken when the settings are saved.");
         QWidget* row = new QWidget();
         QHBoxLayout* h = new QHBoxLayout(row);
         h->setContentsMargins(0, 0, 0, 0);
         h->addWidget(combo, 1);
         h->addWidget(spin);
+        h->addWidget(level);
         return row;
     };
-    fShk->addRow("Sound card:", deviceRow(m_comboShakerDev, m_spinShakerCh));
+    fShk->addRow("Sound card:", deviceRow(m_comboShakerDev, m_spinShakerCh, m_spinShakerLevel));
     m_checkShaker2 = new QCheckBox("A second sound card");
     m_checkShaker2->setToolTip("Its shakers are numbered after the first card's (two stereo cards: shakers 1-2 and 3-4).");
     fShk->addRow("", m_checkShaker2);
-    fShk->addRow("Second card:", deviceRow(m_comboShakerDev2, m_spinShakerCh2));
+    fShk->addRow("Second card:", deviceRow(m_comboShakerDev2, m_spinShakerCh2, m_spinShakerLevel2));
     // Names for TestAppSettingsDialog (and anything automating the dialog).
     m_checkShakers->setObjectName("shakersEnabled");
     m_comboShakerDev->setObjectName("shakerDevice1");
     m_spinShakerCh->setObjectName("shakerChannels1");
+    m_spinShakerLevel->setObjectName("shakerLevel1");
     m_checkShaker2->setObjectName("shaker2");
     m_comboShakerDev2->setObjectName("shakerDevice2");
     m_spinShakerCh2->setObjectName("shakerChannels2");
+    m_spinShakerLevel2->setObjectName("shakerLevel2");
     m_checkPinCore->setObjectName("pinLoopCore");
     m_spinRtCore->setObjectName("loopCore");
     QLabel* shkNote = new QLabel(
-        "Applies at the next nullCAT start. Then use the test buttons on the shaker line "
-        "in the web page's settings to check which shaker is which.");
+        "The cards apply at the next nullCAT start; a level is taken when the settings are saved. "
+        "Use the test buttons on the shaker line in the web page's settings to check which shaker is which.");
     shkNote->setWordWrap(true);
     fShk->addRow(shkNote);
     fillShakerDevices();
@@ -431,13 +441,15 @@ void ApplicationSettingsDialog::loadFromConfig()
         const std::vector<AppConfig::AudioDevice> devs = m_cfg.shakerDevices();
         setShakerDevice(m_comboShakerDev, devs[0].device);
         m_spinShakerCh->setValue(std::max(1, std::min(8, devs[0].channels)));
+        m_spinShakerLevel->setValue(devs[0].level);   // the box holds it to 0..1
         m_checkShaker2->setChecked(devs.size() > 1);
         if (devs.size() > 1)
         {
             setShakerDevice(m_comboShakerDev2, devs[1].device);
             m_spinShakerCh2->setValue(std::max(1, std::min(8, devs[1].channels)));
+            m_spinShakerLevel2->setValue(devs[1].level);
         }
-        else m_spinShakerCh2->setValue(2);
+        else { m_spinShakerCh2->setValue(2); m_spinShakerLevel2->setValue(1.0); }
     }
     updateShakerEnables();
 
@@ -479,16 +491,18 @@ void ApplicationSettingsDialog::saveToConfig()
     m_cfg.telemetryPort    = m_spinTelemetryPort->value();
 
     // As the web page writes them: every card in audioDevices, the first
-    // one mirrored in audioDevice/audioChannels.
+    // one mirrored in audioDevice/audioChannels/audioLevel.
     m_cfg.shakersEnabled = m_checkShakers->isChecked();
     {
-        const AppConfig::AudioDevice d1{ shakerDevice(m_comboShakerDev), m_spinShakerCh->value() };
+        const AppConfig::AudioDevice d1{ shakerDevice(m_comboShakerDev), m_spinShakerCh->value(), m_spinShakerLevel->value() };
         m_cfg.audioDevice   = d1.device;
         m_cfg.audioChannels = d1.channels;
+        m_cfg.audioLevel    = d1.level;
         m_cfg.audioDevices.clear();
         m_cfg.audioDevices.push_back(d1);
         if (m_checkShaker2->isChecked())
-            m_cfg.audioDevices.push_back(AppConfig::AudioDevice{ shakerDevice(m_comboShakerDev2), m_spinShakerCh2->value() });
+            m_cfg.audioDevices.push_back(AppConfig::AudioDevice{ shakerDevice(m_comboShakerDev2), m_spinShakerCh2->value(),
+                                                                 m_spinShakerLevel2->value() });
     }
 
 
@@ -582,9 +596,11 @@ void ApplicationSettingsDialog::updateShakerEnables()
     const bool on = m_checkShakers->isChecked();
     m_comboShakerDev->setEnabled(on);
     m_spinShakerCh->setEnabled(on);
+    m_spinShakerLevel->setEnabled(on);
     m_checkShaker2->setEnabled(on);
     m_comboShakerDev2->setEnabled(on && m_checkShaker2->isChecked());
     m_spinShakerCh2->setEnabled(on && m_checkShaker2->isChecked());
+    m_spinShakerLevel2->setEnabled(on && m_checkShaker2->isChecked());
 }
 
 // ---- Live validation ---------------------------------------------------

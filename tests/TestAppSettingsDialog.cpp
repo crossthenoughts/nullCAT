@@ -13,6 +13,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QtTest>
@@ -132,6 +133,48 @@ private slots:
         QCOMPARE(out.audioDevices[0].channels, 3);
         QCOMPARE(out.audioDevices[1].device, std::string("USB Sound Device"));
         QCOMPARE(out.rtCore, 0);
+    }
+
+    // A level per card: what the config holds shows in the dialog and
+    // comes back out of it through OK (the dialog rebuilds the card list
+    // from its fields: a level it did not carry would go back to full at
+    // every OK), an edit lands, and the first card's is mirrored in
+    // audioLevel as its name and channels are.
+    void cardLevels_roundTripAndEdit()
+    {
+        AppConfig c;
+        c.shakersEnabled = true;
+        c.audioDevice = "null"; c.audioChannels = 2; c.audioLevel = 0.35;
+        c.audioDevices = { { "null", 2, 0.35 }, { "A second card", 2, 0.8 } };
+        {
+            ApplicationSettingsDialog dlg(c);
+            QCOMPARE(field<QDoubleSpinBox>(dlg, "shakerLevel1")->value(), 0.35);
+            QCOMPARE(field<QDoubleSpinBox>(dlg, "shakerLevel2")->value(), 0.8);
+            const AppConfig out = pressOk(dlg);
+            QCOMPARE(dlg.result(), int(QDialog::Accepted));
+            QCOMPARE(static_cast<int>(out.audioDevices.size()), 2);
+            QCOMPARE(out.audioDevices[0].level, 0.35);
+            QCOMPARE(out.audioDevices[1].level, 0.8);
+            QCOMPARE(out.audioLevel, 0.35);
+        }
+        {
+            ApplicationSettingsDialog dlg(c);
+            field<QDoubleSpinBox>(dlg, "shakerLevel1")->setValue(0.5);
+            field<QDoubleSpinBox>(dlg, "shakerLevel2")->setValue(7.0);   // the box holds it to 1
+            const AppConfig out = pressOk(dlg);
+            QCOMPARE(out.audioDevices[0].level, 0.5);
+            QCOMPARE(out.audioDevices[1].level, 1.0);
+            QCOMPARE(out.audioLevel, 0.5);
+        }
+        // A config from before the setting (no level anywhere): full.
+        {
+            AppConfig old;
+            ApplicationSettingsDialog dlg(old);
+            QCOMPARE(field<QDoubleSpinBox>(dlg, "shakerLevel1")->value(), 1.0);
+            const AppConfig out = pressOk(dlg);
+            QCOMPARE(out.audioDevices[0].level, 1.0);
+            QCOMPARE(out.audioLevel, 1.0);
+        }
     }
 
     // More than 8 shaker channels across the cards: OK refuses (the

@@ -23,6 +23,9 @@
 //   SB-6 shaping by shaker number: set before the cards open (as the mains
 //        do) it is on the right card and channel from the start; set while
 //        they run, by number, it lands there too.
+//   SB-8 a level per sound card: on from the card's first frame, set while
+//        it plays, held to 0..1, taken from a saved list only by a card
+//        the list still has as it was opened, and kept across a reopen.
 //
 //   ctest -R ShakerBank
 // ============================================================
@@ -376,6 +379,73 @@ int main()
               "SB-7 ALSA, the card itself: not the default route");
         check(!ShakerOutput::isDefaultRoute(true, true, ""), "SB-7 no hardware (the null backend) is not the default route");
         check(!ShakerOutput::isDefaultRoute(false, false, ""), "SB-7 another backend (Windows: the default is the real endpoint) is not");
+    }
+
+    // ---- SB-8 a level per sound card ----
+    {
+        // Card 1 at 0.5, card 2 with no level given (full). A 0.5 tone on
+        // shaker 1 comes out near 0.25, on shaker 3 near 0.5. Without the
+        // level passed on in open() both read 0.5.
+        haptics::ShakerBank bank;
+        bank.open({ { "null", 2, 0.5 }, { "null", 2 } }, 2000.0);
+        auto info = bank.info();
+        check(info.size() == 2 && std::fabs(info[0].cardLevel - 0.5) < 1e-6 && std::fabs(info[1].cardLevel - 1.0) < 1e-6,
+              "SB-8 info() has each card's level: 0.5, and full where none was given");
+        // (Each meter is read straight after its tone: it decays while
+        // another shaker plays.)
+        playTone(bank, 0, 0.5, 600);
+        info = bank.info();
+        const double atHalf = info[0].levels[0];
+        playTone(bank, 2, 0.5, 600);
+        info = bank.info();
+        std::printf("  SB-8 a 0.5 tone: shaker 1 (card at 0.5) %.3f, shaker 3 (card at full) %.3f\n", atHalf, info[1].levels[0]);
+        check(atHalf > 0.2 && atHalf < 0.3, "SB-8 a card at 0.5 plays a 0.5 tone at 0.25");
+        check(info[1].levels[0] > 0.4 && info[1].levels[0] < 0.6, "SB-8 ...and the other card, at full, plays it at 0.5");
+        // Set while the cards play, on a shaker that has not played yet
+        // (its meter starts from silence, as in SB-6).
+        check(bank.setCardLevel(1, 0.2) && std::fabs(bank.cardLevel(1) - 0.2) < 1e-6, "SB-8 setCardLevel on a running card, read back");
+        playTone(bank, 3, 0.5, 600);
+        info = bank.info();
+        std::printf("  SB-8 shaker 4 after card 2 is set to 0.2 while running: %.3f\n", info[1].levels[1]);
+        check(info[1].levels[1] > 0.07 && info[1].levels[1] < 0.13, "SB-8 a level set while running is taken: shaker 4 plays at 0.1");
+        check(std::fabs(bank.cardLevel(0) - 0.5) < 1e-6, "SB-8 ...and card 1 keeps its own");
+        check(!bank.setCardLevel(2, 0.3) && !bank.setCardLevel(-1, 0.3) && bank.cardLevel(2) == 0.0, "SB-8 a card that is not there takes none");
+        // The range: it only turns a card down.
+        bank.setCardLevel(0, 1.7);  check(std::fabs(bank.cardLevel(0) - 1.0) < 1e-6, "SB-8 a level over 1 is 1 (a card is never turned up)");
+        bank.setCardLevel(0, -0.4); check(bank.cardLevel(0) == 0.0, "SB-8 a level under 0 is 0");
+        check(haptics::ShakerBank::cardLevelIn(std::nan("")) == 1.0, "SB-8 not a number is full");
+
+        // A saved list's levels: only to a card the list still has in the
+        // same place, as it was opened.
+        using Spec = haptics::ShakerDeviceSpec;
+        check(bank.applyCardLevels({ Spec{ "null", 2, 0.6 }, Spec{ "null", 2, 0.7 } }) == 2
+              && std::fabs(bank.cardLevel(0) - 0.6) < 1e-6 && std::fabs(bank.cardLevel(1) - 0.7) < 1e-6,
+              "SB-8 applyCardLevels: the same cards take their levels");
+        check(bank.applyCardLevels({ Spec{ "null", 2, 0.3 }, Spec{ "USB Audio", 2, 0.1 } }) == 1
+              && std::fabs(bank.cardLevel(0) - 0.3) < 1e-6 && std::fabs(bank.cardLevel(1) - 0.7) < 1e-6,
+              "SB-8 ...a card the list names differently keeps its level (it waits for the restart)");
+        check(bank.applyCardLevels({ Spec{ "null", 4, 0.9 } }) == 0 && std::fabs(bank.cardLevel(0) - 0.3) < 1e-6,
+              "SB-8 ...and so does one whose channel count changed");
+        check(bank.applyCardLevels({ Spec{ "null", 2, 0.4 }, Spec{ "null", 2, 0.4 }, Spec{ "null", 2, 0.4 } }) == 2,
+              "SB-8 ...a card the list has and the bank does not is passed over");
+        bank.close();
+        check(bank.applyCardLevels({ Spec{ "null", 2, 0.4 } }) == 0, "SB-8 no cards open (shakers off): nothing to take it");
+
+        // The one conversion from a settings list.
+        struct Card { std::string device; int channels; double level; };
+        const std::vector<Spec> specs = haptics::ShakerBank::specsFrom(std::vector<Card>{ { "A", 2, 0.25 }, { "B", 6, 1.0 } });
+        check(specs.size() == 2 && specs[0].device == "A" && specs[0].channels == 2 && specs[0].level == 0.25
+              && specs[1].device == "B" && specs[1].channels == 6 && specs[1].level == 1.0,
+              "SB-8 specsFrom carries device, channels and level");
+
+        // A card lost and opened again comes back at its level (with the
+        // gain reset when the DSP is configured it came back at full).
+        haptics::ShakerOutput lone;
+        check(lone.open("null", 2, 2000.0), "SB-8 a lone output opens");
+        lone.setGain(0, 0.3);
+        lone.markLost("stopped");
+        check(lone.reopen() && lone.isOpen() && std::fabs(lone.gain(0) - 0.3) < 1e-6, "SB-8 a card lost and reopened keeps its level");
+        lone.close();
     }
 
     std::printf("\nTestShakerBank: %d passed, %d failed\n", g_pass, g_fail);

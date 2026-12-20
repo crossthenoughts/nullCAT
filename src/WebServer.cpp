@@ -624,6 +624,7 @@ std::string WebServer::buildStatusJson() const
                     s += "\"underruns\":" + std::to_string(i.underruns) + ",";
                     s += "\"volumeResets\":" + std::to_string(i.volumeResets) + ",";
                     s += "\"systemDefault\":" + jsonBool(i.systemDefault) + ",";
+                    s += "\"cardLevel\":" + jsonDouble(i.cardLevel, 3) + ",";   // the card's level as it plays (host.json); "levels" are the meters
                     s += "\"fill\":" + jsonInt(i.fill) + ",";
                     s += "\"levels\":[";
                     for (size_t c = 0; c < i.levels.size(); ++c)
@@ -859,6 +860,28 @@ std::string WebServer::lastRefusal() const
 {
     std::lock_guard<std::mutex> lk(m_initMutex);
     return m_lastRefusal.empty() ? std::string("request refused") : m_lastRefusal;
+}
+
+// Pending truth is SERVER-owned so it survives page reloads and every
+// client agrees: a web save that changed something this process has not
+// picked up (see WebServer.h), or a file whose mtime is newer than the
+// last one we wrote/loaded (external edit).
+bool WebServer::filePending(const char* which, bool flag, long long known) const
+{
+    if (flag) return true;
+    if (m_configPath.empty()) return false;
+    const long long mt = fileMtime(siblingFile(m_configPath, which));
+    return mt > (known ? known : static_cast<long long>(m_processStart));
+}
+
+bool WebServer::hostRestartPending() const
+{
+    return filePending("host.json", m_hostNeedsRestart.load(), m_hostKnownMtime.load());
+}
+
+void WebServer::hostFileTaken()
+{
+    if (!m_configPath.empty()) m_hostKnownMtime.store(fileMtime(siblingFile(m_configPath, "host.json")));
 }
 
 WebServer::CommandReply WebServer::runCommand(const std::string& cmd)
@@ -1547,19 +1570,8 @@ bool WebServer::start()
         // The web shows/edits the host section only when it owns it.
         svr.Get("/api/meta", [this](const httplib::Request&, httplib::Response& res)
         {
-            // Pending truth is SERVER-owned so it survives page reloads and
-            // every client agrees: a web save that changed something this
-            // process has not picked up (see WebServer.h), or a file whose
-            // mtime is newer than the last one we wrote/loaded (external edit).
-            auto pending = [this](const char* which, bool flag, long long known) -> bool
-            {
-                if (flag) return true;
-                if (m_configPath.empty()) return false;
-                const long long mt = fileMtime(siblingFile(m_configPath, which));
-                return mt > (known ? known : static_cast<long long>(m_processStart));
-            };
-            const bool rigPend  = pending("rig.json",  m_rigNeedsInit.load(),     m_rigKnownMtime.load());
-            const bool hostPend = pending("host.json", m_hostNeedsRestart.load(), m_hostKnownMtime.load());
+            const bool rigPend  = filePending("rig.json", m_rigNeedsInit.load(), m_rigKnownMtime.load());
+            const bool hostPend = hostRestartPending();
 #ifndef NULLCAT_VERSION
 #define NULLCAT_VERSION "dev"
 #endif
@@ -1797,6 +1809,7 @@ bool WebServer::start()
                 return;
             }
             if (m_configPath.empty()) { errResp(res, "No config path configured."); return; }
+            std::lock_guard<std::mutex> io(m_hostIo);
             // The page sends the fields it shows; host.json carries more (the
             // GPIO pins, the e-stop pin among them, the allowed host names,
             // the loop CPU, the DC phase lock, ...). The page's fields go over
@@ -1819,14 +1832,26 @@ bool WebServer::start()
                     }
                 }
             }
+            // An edit of the file this process has not taken (the pending
+            // rule of /api/meta), read before this save moves the file's
+            // time: it still waits for its restart after a save that needs
+            // none itself.
+            const std::string hostPath = siblingFile(m_configPath, "host.json");
+            const bool editedOutside = filePending("host.json", false, m_hostKnownMtime.load());
+            std::string oldBody;
             const int wr = writeConfigNamespace("host.json", Config::validateHostBody(m_configPath, body),
-                                                body, res, nullptr);
+                                                body, res, &oldBody);
             if (wr < 0) return;
             if (wr == 1)
             {
-                m_hostNeedsRestart.store(true);
-                m_hostKnownMtime.store(fileMtime(siblingFile(m_configPath, "host.json")));
-                LOG_INFO("WebServer: host.json updated via web - applies on the next service/app restart.");
+                // The cards' levels are taken now, by the cards that are
+                // playing; every other host setting is read at start.
+                const bool restart = Config::hostChangeNeedsRestart(oldBody, body);
+                if (restart || editedOutside) m_hostNeedsRestart.store(true);
+                m_hostKnownMtime.store(fileMtime(hostPath));
+                const int cards = applyCardLevels(Config::shakerCardsOfHostBody(body));
+                LOG_INFO(restart ? std::string("WebServer: host.json updated via web - applies on the next service/app restart.")
+                                 : strf("WebServer: host.json updated via web - sound card levels only, taken by %d open card(s).", cards));
             }
             res.set_content(std::string("{\"ok\":true,\"changed\":") + (wr == 1 ? "true" : "false")
                             + ",\"needsRestart\":" + (m_hostNeedsRestart.load() ? "true" : "false") + "}",

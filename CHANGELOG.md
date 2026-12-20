@@ -46,6 +46,18 @@ middle number carries breaking changes and the last carries fixes.
   are not affected. A raised pitch needs a fast loop: at 500 Hz it is
   held to about 97. Nothing changes until you move it. A raised pitch has
   not been felt on shakers yet.
+- **A level for each shaker sound card.** Each card now has a *level*
+  (0 to 1, 1 as before) beside its channel count: on the Pi in the web
+  page under Setup, Shakers / audio; on the PC in Application Settings.
+  It turns every shaker on that card down, as the card's own volume
+  would, for a card that plays louder than the one the rig was tuned on
+  (the same rig run from a PC and from a Pi, say), so every effect's
+  shaker route need not be turned down to match. It is taken when you
+  save, with no restart, and comes in smoothly; a card's name and channel
+  count still need a restart. A card that is turned down says so on its
+  status line. In `host.json` it is `audioLevel`, and `level` in each
+  `audioDevices` entry; a file without it plays as before. Not yet tried
+  on real shakers.
 
 ### Fixed
 - **Car table: 18 entries put right.** The GTE cars (and the ALMS GT2

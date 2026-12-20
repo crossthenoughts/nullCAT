@@ -467,17 +467,31 @@ struct AppConfig
     // outputs are shakers (1..8, 8 in total); shaker numbers run across
     // the devices in order. device "" = the system default output, "null"
     // = no hardware (the null backend, for a bench with no card). The
-    // simple single-card form, audioDevice + audioChannels, is device 1
-    // when audioDevices is absent.
-    struct AudioDevice { std::string device; int channels = 2; };
+    // simple single-card form, audioDevice + audioChannels + audioLevel, is
+    // device 1 when audioDevices is absent. A card's level (0..1 of full,
+    // 1 = as the card plays it) turns every shaker on it down, as the
+    // card's own volume would: for a card that is louder than another
+    // machine's.
+    struct AudioDevice { std::string device; int channels = 2; double level = 1.0; };
     bool        shakersEnabled = false;
     std::string audioDevice;
     int         audioChannels  = 2;
-    std::vector<AudioDevice> audioDevices;   // empty = just {audioDevice, audioChannels}
+    double      audioLevel     = 1.0;
+    std::vector<AudioDevice> audioDevices;   // empty = just {audioDevice, audioChannels, audioLevel}
     std::vector<AudioDevice> shakerDevices() const
     {
         if (!audioDevices.empty()) return audioDevices;
-        return { AudioDevice{ audioDevice, audioChannels } };
+        return { AudioDevice{ audioDevice, audioChannels, audioLevel } };
+    }
+    // The same cards in the same places (their levels apart): what the
+    // open cards were started as. A list that differs waits for a restart;
+    // a level alone is taken while they play.
+    static bool sameCards(const std::vector<AudioDevice>& a, const std::vector<AudioDevice>& b)
+    {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i)
+            if (a[i].device != b[i].device || a[i].channels != b[i].channels) return false;
+        return true;
     }
     // "null" (no hardware) is the first card's bench setting. On a later
     // card it takes shaker numbers and plays nothing (a user's Card 2 set
@@ -501,6 +515,13 @@ struct AppConfig
             errors.push_back("audioDevices[" + std::to_string(i) + "].device: card " + std::to_string(i + 1)
                              + " is set to no hardware (null), which takes shaker numbers and plays nothing: take it out if there is no card "
                              + std::to_string(i + 1));
+        // A card's level out of its range: run clamped (ShakerBank), so it
+        // refuses the host save and nothing else.
+        const auto levelOk = [](double l) { return l >= 0.0 && l <= 1.0; };   // false for not a number
+        if (!levelOk(audioLevel)) errors.push_back("audioLevel out of range [0, 1]");
+        for (size_t d = 0; d < audioDevices.size(); ++d)
+            if (!levelOk(audioDevices[d].level))
+                errors.push_back("audioDevices[" + std::to_string(d) + "].level out of range [0, 1]");
         return errors;
     }
     int shakerChannelTotal() const
@@ -638,6 +659,17 @@ public:
                                                     const std::string& rigJsonBody);
     static std::vector<std::string> validateHostBody(const std::string& anchorPath,
                                                      const std::string& hostJsonBody);
+    // The sound cards a host.json body names, each with its level
+    // (AppConfig::shakerDevices() of it). Empty when the body is no object.
+    static std::vector<AppConfig::AudioDevice> shakerCardsOfHostBody(const std::string& hostJsonBody);
+    // Does going from one host.json body to another need a restart? Every
+    // host setting is read once, at start, but the cards' levels: false
+    // only when the two differ in nothing else (the same cards in the same
+    // places, every other key the same). True when either is no object.
+    static bool hostChangeNeedsRestart(const std::string& oldHostBody, const std::string& newHostBody);
+    // ...the same for two configs, by their host settings as saveHost
+    // writes them (the desktop's settings window, before and after OK).
+    static bool hostChangeNeedsRestart(const AppConfig& before, const AppConfig& after);
 
     // Button-binding contract.
     // The bindable set is enforced SERVER-SIDE: a crafted POST can never bind

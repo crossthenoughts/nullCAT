@@ -341,6 +341,42 @@ try {
     r.after = dirtyState().host;
     return r;
   });
+  // A level per sound card: the field loads the file's level (full for a
+  // file with none), a changed level is a host change to save, the list
+  // posted carries it, an emptied field keeps the file's level (read as
+  // full it would turn the card up by itself), and a level saved alone is
+  // taken by the open card at once, with no restart owed.
+  const cardLevel = await page.evaluate(async () => {
+    const f = document.getElementById('cf-audiolvl'), f2 = document.getElementById('cf-audiolvl2');
+    if (!f || !f2) return { fields: false };
+    const r = { fields: true, loaded: f.value, clean: dirtyState().host };
+    // A card turned down says so on its status line; one at full does not.
+    const dev = cardLevel => ({ name: 'USB Audio', open: true, error: '', first: 0, channels: 2, channelsWanted: 2, rate: 48000, latencyMs: 20, bufferMs: 15, underruns: 0, systemDefault: false, cardLevel, levels: [0, 0] });
+    const lineFor = lv => { shakerStatus({ ncxRx: true, shakers: { enabled: true, open: true, channels: 2, devices: [dev(lv)] } }); return (document.getElementById('shakerLine') || {}).textContent || ''; };
+    r.lineDown = lineFor(0.3); r.lineFull = lineFor(1); r.lineOld = lineFor(undefined);
+    r.fromFile = [shakerCardLevel({ level: 0.3 }), shakerCardLevel({}), shakerCardLevel(undefined), shakerCardLevel({ level: 7 }), shakerCardLevel({ level: '0.3' })];
+    r.simple = shakerCardLevel(shakerCards({ audioDevice: 'A', audioChannels: 4, audioLevel: 0.6 })[0]);
+    const was = f.value;
+    f.value = '0.4'; r.dirty = dirtyState().host; r.posted = shakerDeviceList()[0].level;
+    // An emptied field keeps the level it had (the baseline: as loaded, or
+    // as last saved), and a save shows it in the field again.
+    { const base = cfgBaseline.fields['cf-audiolvl'];
+      cfgBaseline.fields['cf-audiolvl'] = '0.25';
+      f.value = ''; r.emptyKeeps = shakerDeviceList()[0].level;
+      shakerLevelFieldsSettle(); r.emptyShows = f.value;
+      cfgBaseline.fields['cf-audiolvl'] = base; }
+    f.value = '3'; shakerLevelFieldsSettle(); r.overShows = f.value;
+    f.value = '3'; r.over = shakerDeviceList()[0].level;
+    f.value = was;
+    const save = async level => (await fetch(API + '/api/host', { method: 'POST',
+      body: JSON.stringify({ configVersion: 2, audioLevel: level, audioDevices: [{ device: 'null', channels: 2, level }] }) })).json();
+    const live = async () => { const s = await (await fetch(API + '/api/status')).json(); return ((s.shakers || {}).devices || [{}])[0].cardLevel; };
+    r.before = await live();
+    r.post = await save(0.4); r.live = await live();
+    r.pending = (await (await fetch(API + '/api/meta')).json()).hostPendingRestart;
+    r.back = await save(1); r.liveBack = await live();   // as it was, for the checks after this one
+    return r;
+  });
   // The ABS tile's own line says "waiting for the sim's flag" only in a
   // game that sends one: with none the wheels are trusted from the start
   // (it read "waiting" for ever in rFactor 2).
@@ -401,6 +437,17 @@ try {
     fails.push('sound cards, a second card with no name in the file: not found, or found where it is not ' + JSON.stringify(stale));
   if (!(!stale.clean && stale.dirty && stale.warn && /second card with no name/.test(stale.note) && stale.posts === 1 && !stale.after))
     fails.push('sound cards, a second card with no name in the file: expected a change to save, the note on Card 2 and one card posted ' + JSON.stringify(stale));
+  if (!(cardLevel.fields && +cardLevel.loaded === 1 && !cardLevel.clean && cardLevel.dirty))
+    fails.push('sound card level: expected a field per card, loaded at 1 from a file with no level, and a changed level to be a change to save ' + JSON.stringify(cardLevel));
+  if (!(/level\s*0\.30/i.test(cardLevel.lineDown) && !/level/i.test(cardLevel.lineFull) && !/level/i.test(cardLevel.lineOld)))
+    fails.push('sound card level: a card turned down should say "level 0.30" on its status line, and one at full (or a server that sends none) nothing ' + JSON.stringify([cardLevel.lineDown, cardLevel.lineFull, cardLevel.lineOld]));
+  if (!(JSON.stringify(cardLevel.fromFile) === '[0.3,1,1,1,1]' && cardLevel.simple === 0.6))
+    fails.push('sound card level: read from a file entry, expected [0.3, full with none, full with no card, 1 at most, full for a level written as text (the controller runs that at full)] and 0.6 from the single-card form ' + JSON.stringify(cardLevel));
+  if (!(cardLevel.posted === 0.4 && cardLevel.emptyKeeps === 0.25 && cardLevel.emptyShows === '0.25' && cardLevel.over === 1 && cardLevel.overShows === '1'))
+    fails.push('sound card level: expected 0.4 posted as typed, an emptied field to keep the level it had (0.25) and show it at a save, and 3 to post and show as 1 ' + JSON.stringify(cardLevel));
+  if (!(cardLevel.before === 1 && cardLevel.post && cardLevel.post.ok && cardLevel.post.changed && cardLevel.post.needsRestart === false
+        && Math.abs(cardLevel.live - 0.4) < 1e-3 && cardLevel.pending === false && Math.abs(cardLevel.liveBack - 1) < 1e-3))
+    fails.push('sound card level: a level saved alone should be taken by the open card at once (status cardLevel 1, then 0.4, then 1 again) with no restart owed ' + JSON.stringify(cardLevel));
   if (!(/idle/.test(absWait.noFlag) && !/waiting/.test(absWait.noFlag) && /waiting for the sim/.test(absWait.withFlag)))
     fails.push('ABS tile line: expected "waiting for the sim\'s flag" only when the game sends the flag ' + JSON.stringify(absWait));
   if (!mix.was)                 fails.push('motion senders: the banner shows with nothing reported');

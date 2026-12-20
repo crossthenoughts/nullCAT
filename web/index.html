@@ -148,7 +148,7 @@
       <div class="ph suh">
         <div class="eht"><span class="lab" id="suKick">Rig</span><h2 id="suTitle">Axes</h2></div>
         <span class="sp"></span>
-        <span class="suh-x" id="shkHead" hidden><span class="hint" id="shkHeadHint">device and channel changes apply after a restart</span><label class="key sm latch" id="shkKey" title="Drive bass shakers or other tactile transducers from a USB sound card: the haptic effects route to its channels like to any axis. Takes effect after a restart."><input id="cf-shakers" type="checkbox" hidden><span id="shkKeyT">Shakers off</span></label></span>
+        <span class="suh-x" id="shkHead" hidden><span class="hint" id="shkHeadHint">device and channel changes apply after a restart, a level at Save</span><label class="key sm latch" id="shkKey" title="Drive bass shakers or other tactile transducers from a USB sound card: the haptic effects route to its channels like to any axis. Takes effect after a restart."><input id="cf-shakers" type="checkbox" hidden><span id="shkKeyT">Shakers off</span></label></span>
         <span class="pill-pending" id="cfgPending" style="display:none"></span>
         <span class="cfg-note" id="cfgStatus"></span>
       </div>
@@ -206,6 +206,7 @@
                 <datalist id="audioDevList"></datalist>
                 <span class="row"><button class="key sm nolamp" type="button" data-shq="" title="The system's default playback device">(default)</button><button class="key sm nolamp" type="button" data-shq="null" title="No card: the shakers run with nothing attached (a bench)">no hardware</button></span>
                 <span class="ni" title="How many of the card's outputs are shakers (1 to 8). A stereo USB dongle is 2; an 8-channel box is 8."><input class="inp" id="cf-audioch" type="number" min="1" max="8" step="1"><span class="u">ch</span></span>
+                <span class="ni sk-cdl" title="The card's level, 0 to 1: it turns every shaker on the card down, as the card's own volume would. 1 is the card at full; lower it for a card that plays louder than another machine's. Taken at Save, with no restart."><input class="inp" id="cf-audiolvl" type="number" min="0" max="1" step="0.05"><span class="u">level</span></span>
                 <span class="sk-map" id="shkMap0"></span>
               </div>
               <div class="sk-cr">
@@ -214,6 +215,7 @@
                 <datalist id="audioDevList2"></datalist>
                 <span class="row"></span>
                 <span class="ni" title="How many of the second card's outputs are shakers (1 to 8)."><input class="inp" id="cf-audioch2" type="number" min="1" max="8" step="1"><span class="u">ch</span></span>
+                <span class="ni sk-cdl" title="The second card's level, 0 to 1 (1 is the card at full). Taken at Save, with no restart."><input class="inp" id="cf-audiolvl2" type="number" min="0" max="1" step="0.05"><span class="u">level</span></span>
                 <span class="sk-map" id="shkMap1"></span>
               </div>
               <div class="sk-stat" id="shakerStatus">

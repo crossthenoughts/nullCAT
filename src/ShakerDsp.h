@@ -72,6 +72,7 @@ namespace shaker_k {
     // Soft clip: straight through to the knee, then tanh into the last
     // 30% so the output can never exceed 1.0 and a small signal is untouched.
     constexpr double kClipKnee     = 0.7;
+    constexpr double kLevelGlideSec = 0.02;   // a changed level reaches the output over a few of these (a step through a shaker is a thump)
     // Level meter: the peak, released over this time constant, so a status
     // read at any moment sees the level, not one point on the waveform.
     constexpr double kMeterReleaseSec = 0.3;
@@ -91,7 +92,9 @@ public:
         m_channels  = std::max(1, std::min(MAX_SHAKERS, channels));
         m_stepNom   = m_controlHz / m_outHz;    // control frames per output frame
         m_ring.clear(); m_read = Read{};
-        for (int c = 0; c < MAX_SHAKERS; ++c) { m_gain[c] = 1.0f; m_st[c] = State{}; m_meter[c].store(0.0f, std::memory_order_relaxed); }
+        // The gain is a setting (the card's level), not state: a card opened
+        // again keeps it, as it keeps its shaping.
+        for (int c = 0; c < MAX_SHAKERS; ++c) { m_st[c] = State{}; m_meter[c].store(0.0f, std::memory_order_relaxed); }
         // Biquad low-pass (Butterworth) at kLpfHz for the output rate.
         const double w0 = 2.0 * 3.14159265358979 * shaker_k::kLpfHz / m_outHz;
         const double cw = std::cos(w0), sw = std::sin(w0), alpha = sw / (2.0 * 0.7071);
@@ -101,6 +104,7 @@ public:
         m_dcR = 1.0 - 2.0 * 3.14159265358979 * shaker_k::kDcHz / m_outHz;
         m_fadeStep = 1.0 / (shaker_k::kFadeSec * m_outHz);
         m_meterR = std::exp(-1.0 / (shaker_k::kMeterReleaseSec * m_outHz));
+        m_levelK = 1.0 - std::exp(-1.0 / (shaker_k::kLevelGlideSec * m_outHz));
         // Shaping and test signals at this rate. The staged settings are
         // kept (a card opened again keeps its shaping; ShakerBank stages a
         // new card's before it opens) and taken on the first render,
@@ -152,7 +156,17 @@ public:
     double controlHz() const { return m_controlHz; }
     int    target() const    { return m_target; }                        // control frames the ring is held at
     double targetMs() const  { return 1000.0 * m_target / m_controlHz; } // ...as time: the ring's share of the latency
-    void   setGain(int c, double g) { if (c >= 0 && c < MAX_SHAKERS) m_gain[c] = static_cast<float>(std::max(0.0, std::min(4.0, g))); }
+    // Any thread (the web thread, while the card plays): the channel's
+    // level, 0..1 of its output, as the card's own volume would set it:
+    // after the soft clip, so it turns the whole output down and can never
+    // push it over full scale. The audio thread glides to it. Kept across
+    // configure(). Not a number leaves it as it was.
+    void   setGain(int c, double g)
+    {
+        if (c < 0 || c >= MAX_SHAKERS || !std::isfinite(g)) return;
+        m_gain[c].store(static_cast<float>(std::max(0.0, std::min(1.0, g))), std::memory_order_relaxed);
+    }
+    double gain(int c) const { return (c >= 0 && c < MAX_SHAKERS) ? m_gain[c].load(std::memory_order_relaxed) : 0.0; }
 
     // RT side: one sample per channel (-1..1 nominal), one frame, never blocks.
     void push(const double* samples, int n) { m_ring.push(samples, n, m_channels); }
@@ -207,11 +221,18 @@ public:
                     s.grPeak = std::max(m_shaper[c].grDb(), s.grPeak * m_meterR);
                     if (s.grPeak < 1e-4) s.grPeak = 0.0;   // settles at 0, not in ever smaller numbers
                 }
-                // Gain, then the soft clip.
-                const double g = sh * m_gain[c];
-                const double m = std::fabs(g);
-                const double v = (m <= kClipKnee) ? g
-                               : std::copysign(kClipKnee + (1.0 - kClipKnee) * std::tanh((m - kClipKnee) / (1.0 - kClipKnee)), g);
+                // The soft clip.
+                const double m = std::fabs(sh);
+                const double cl = (m <= kClipKnee) ? sh
+                                : std::copysign(kClipKnee + (1.0 - kClipKnee) * std::tanh((m - kClipKnee) / (1.0 - kClipKnee)), sh);
+                // Then the channel's level. A changed one glides in; the
+                // first frame after configure() takes it at once, and it
+                // lands on the set level exactly (no ever smaller steps
+                // towards 0).
+                const double lt = m_gain[c].load(std::memory_order_relaxed);
+                if (s.level < 0.0 || std::fabs(lt - s.level) < 1e-6) s.level = lt;
+                else s.level += (lt - s.level) * m_levelK;
+                const double v = cl * s.level;
                 s.peak = std::max(std::fabs(v), s.peak * m_meterR);
                 out[i * ch + c] = static_cast<float>(v);
             }
@@ -356,14 +377,18 @@ private:
         double dcX = 0.0, dcY = 0.0;  // DC block
         double peak = 0.0;            // meter (audio thread)
         double grPeak = 0.0;          // gain-reduction meter, dB (audio thread)
+        double level = -1.0;          // the level as it plays, gliding to the set one (under 0: not started)
     };
 
     double m_controlHz = 2000.0, m_outHz = 48000.0, m_stepNom = 2000.0 / 48000.0;
     int    m_channels = 2;
     int    m_periodFrames = 0, m_target = 24;
     double m_trim = 0.0;
-    double m_b0 = 0, m_b1 = 0, m_b2 = 0, m_a1 = 0, m_a2 = 0, m_dcR = 0.999, m_fadeStep = 0.005, m_meterR = 0.9999;
-    float  m_gain[MAX_SHAKERS] = { 1, 1, 1, 1, 1, 1, 1, 1 };
+    double m_b0 = 0, m_b1 = 0, m_b2 = 0, m_a1 = 0, m_a2 = 0, m_dcR = 0.999, m_fadeStep = 0.005, m_meterR = 0.9999, m_levelK = 0.001;
+    // Set from another thread while the card plays (the card's level, 0..1).
+    // One initialiser per channel: one left out would start at 0, silent.
+    static_assert(MAX_SHAKERS == 8, "m_gain: one initialiser per channel");
+    std::atomic<float> m_gain[MAX_SHAKERS] = { {1.0f}, {1.0f}, {1.0f}, {1.0f}, {1.0f}, {1.0f}, {1.0f}, {1.0f} };
     Ring   m_ring;
     Read   m_read;
     State  m_st[MAX_SHAKERS];

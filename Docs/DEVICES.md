@@ -197,6 +197,16 @@ cards names each one with its sample rate, latency, buffer and underrun
 count, and every shaker's strip has a play key (40 Hz for a second) to
 check which shaker is which.
 
+Each card also has a **level**, 0 to 1. It turns every shaker on that
+card down, as the card's own volume would: 1 is the card at full, 0 is
+silent. Use it when one card plays louder than another (the same rig
+run from a PC and from a Pi, or two different cards on one rig), in
+place of turning every effect's shaker route down to match. A level is
+taken when you save, with no restart, and comes in smoothly; a card's
+name and channel count still need a restart. A card that is turned down
+shows its level on its status line. (On the PC, Application Settings
+opens with EtherCAT shut down, as for its other settings.)
+
 On Windows nullCAT takes each shaker card for itself (exclusive mode):
 no Windows mixer, no app volume, nothing else playing through it, and a
 shorter buffer. It also holds the card at full volume, unmuted, every

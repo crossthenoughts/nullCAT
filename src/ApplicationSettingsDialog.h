@@ -86,14 +86,16 @@ private:
     // Telemetry
     QSpinBox*        m_spinTelemetryPort    = nullptr;
 
-    // Shakers (host.json shakersEnabled / audioDevices; audioDevice and
-    // audioChannels mirror the first card)
+    // Shakers (host.json shakersEnabled / audioDevices; audioDevice,
+    // audioChannels and audioLevel mirror the first card)
     QCheckBox*       m_checkShakers      = nullptr;
     QComboBox*       m_comboShakerDev    = nullptr;
     QSpinBox*        m_spinShakerCh      = nullptr;
+    QDoubleSpinBox*  m_spinShakerLevel   = nullptr;
     QCheckBox*       m_checkShaker2      = nullptr;
     QComboBox*       m_comboShakerDev2   = nullptr;
     QSpinBox*        m_spinShakerCh2     = nullptr;
+    QDoubleSpinBox*  m_spinShakerLevel2  = nullptr;
 
     // Logging
     QLineEdit*       m_editLogFile       = nullptr;

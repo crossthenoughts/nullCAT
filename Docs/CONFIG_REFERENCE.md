@@ -65,7 +65,8 @@ warnings repeat at every start until you fix it.
 | `shakersEnabled` | bool | `false` | Drive bass shakers from a USB sound card: opens the device(s) below at start and keeps the haptics layer stepping while the control loop is stopped (so shakers work with no drives). Read once at startup. |
 | `audioDevice` | string | `""` | The playback device for shakers: part of its name (case does not matter), `""` for the system default, `"null"` for no hardware (the null backend). Device 1 when `audioDevices` is absent. On a Pi the system default is not the card itself (usually a shared, stereo route with a long delay), and the Shakers page says so on the card's line: name the card to open it directly, with all its channels. |
 | `audioChannels` | int | `2` | How many of that device's outputs are shakers, 1 to 8. |
-| `audioDevices` | array | absent | More than one card: `[{"device": "<name>", "channels": 2}, ...]`, shaker numbers running across the devices in order, 8 in total at most. Replaces the two fields above when present. `"null"` (no hardware) is for the first device only: on a later one it would take shaker numbers and play nothing, so the page and the settings window refuse a save with it there (a file that already has it still loads, with a warning). For no second card leave it out: on the page, clear Card 2. In the file an entry with an empty name is the system default opened as that card. |
+| `audioLevel` | number | `1` | That device's level, 0 to 1: every shaker on it is turned down by it, as the card's own volume would, after everything else (the EQ, the compressor and the limit at full scale). 1 is the card at full, 0 is silent. For a card that plays louder than another machine's (the same rig run from a PC and from a Pi, say), so every effect's shaker routes need not be turned down to match. A save from the web page or the settings window is taken at once, with no restart; an edit of the file by hand is read at the next start, like every other key here. |
+| `audioDevices` | array | absent | More than one card: `[{"device": "<name>", "channels": 2, "level": 1}, ...]`, shaker numbers running across the devices in order, 8 in total at most. Each card has its own `level` (as `audioLevel`; 1 when left out). Replaces the three fields above when present. `"null"` (no hardware) is for the first device only: on a later one it would take shaker numbers and play nothing, so the page and the settings window refuse a save with it there (a file that already has it still loads, with a warning). For no second card leave it out: on the page, clear Card 2. In the file an entry with an empty name is the system default opened as that card. |
 
 ### EtherCAT timing and init
 
@@ -512,7 +513,8 @@ A second line format on the SAME port feeds the force-device effects
   default on the target machine without the repo.
 - After a save from the web page: haptics, shaker and device tuning apply
   live; a change to the rig's axes applies on the next Initialize; host.json
-  changes need a restart. The header shows a pending pill until the change is
+  changes need a restart, except a sound card's level, which is taken at
+  once. The header shows a pending pill until the change is
   in, and says which of the two it is waiting for. buttons.json applies live.
 - To minimise RT-thread logging cost while keeping error visibility:
   `"logMinLevel": "warning"`, `"diagEnabled": false`.

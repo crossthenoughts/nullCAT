@@ -227,8 +227,7 @@ int main(int argc, char* argv[])
     haptics::ShakerBank shakers;
     if (cfg.shakersEnabled)
     {
-        std::vector<haptics::ShakerDeviceSpec> specs;
-        for (const AppConfig::AudioDevice& d : cfg.shakerDevices()) specs.push_back({ d.device, d.channels });
+        const std::vector<haptics::ShakerDeviceSpec> specs = haptics::ShakerBank::specsFrom(cfg.shakerDevices());   // each card with its level
         shakers.setShapes(cfg.shakerShaping);   // each shaker's EQ and compressor (rig.json), staged before the cards start
         shakers.open(specs, cfg.controlLoopHz);
         for (const haptics::ShakerBank::Info& i : shakers.info())

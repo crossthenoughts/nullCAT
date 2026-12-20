@@ -80,11 +80,12 @@ static void writeHostConfig(const AppConfig& c, QJsonObject& obj)
     obj["shakersEnabled"]           = c.shakersEnabled;
     obj["audioDevice"]              = QString::fromStdString(c.audioDevice);
     obj["audioChannels"]            = c.audioChannels;
+    obj["audioLevel"]               = c.audioLevel;
     if (!c.audioDevices.empty())
     {
         QJsonArray devs;
         for (const AppConfig::AudioDevice& d : c.audioDevices)
-        { QJsonObject o; o["device"] = QString::fromStdString(d.device); o["channels"] = d.channels; devs.append(o); }
+        { QJsonObject o; o["device"] = QString::fromStdString(d.device); o["channels"] = d.channels; o["level"] = d.level; devs.append(o); }
         obj["audioDevices"] = devs;
     }
     obj["dcSyncOffsetNs"]           = c.dcSyncOffsetNs;
@@ -145,6 +146,7 @@ static void readHostConfig(const QJsonObject& obj, AppConfig& c)
     if (obj.contains("shakersEnabled"))           c.shakersEnabled           = obj.value("shakersEnabled").toBool(false);
     if (obj.contains("audioDevice"))              c.audioDevice              = obj.value("audioDevice").toString("").toStdString();
     if (obj.contains("audioChannels"))            c.audioChannels            = obj.value("audioChannels").toInt(2);
+    if (obj.contains("audioLevel"))               c.audioLevel               = obj.value("audioLevel").toDouble(1.0);
     if (obj.contains("audioDevices"))
     {
         c.audioDevices.clear();
@@ -154,6 +156,7 @@ static void readHostConfig(const QJsonObject& obj, AppConfig& c)
             AppConfig::AudioDevice d;
             d.device   = o.value("device").toString("").toStdString();
             d.channels = o.value("channels").toInt(2);
+            d.level    = o.value("level").toDouble(1.0);   // absent (an older file) = full
             c.audioDevices.push_back(d);
         }
     }
@@ -1301,6 +1304,50 @@ std::vector<std::string> Config::validateHostBody(const std::string& anchorPath,
     std::vector<std::string> errors = c.validate();
     for (const std::string& e : c.hostFormErrors()) errors.push_back(e);
     return errors;
+}
+
+static bool hostBodyObject(const std::string& body, QJsonObject& out)
+{
+    const QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(body));
+    if (!doc.isObject()) return false;
+    out = doc.object();
+    return true;
+}
+
+std::vector<AppConfig::AudioDevice> Config::shakerCardsOfHostBody(const std::string& hostJsonBody)
+{
+    QJsonObject o;
+    if (!hostBodyObject(hostJsonBody, o)) return {};
+    AppConfig c;
+    readHostConfig(o, c);
+    return c.shakerDevices();
+}
+
+// Two host objects: the cards as each means them (the simple form and the
+// list name the same card), then every other key as written.
+static bool hostObjectsNeedRestart(QJsonObject a, QJsonObject b)
+{
+    AppConfig ca, cb;
+    readHostConfig(a, ca);
+    readHostConfig(b, cb);
+    if (!AppConfig::sameCards(ca.shakerDevices(), cb.shakerDevices())) return true;
+    for (const char* key : { "audioDevice", "audioChannels", "audioLevel", "audioDevices" }) { a.remove(key); b.remove(key); }
+    return a != b;
+}
+
+bool Config::hostChangeNeedsRestart(const std::string& oldHostBody, const std::string& newHostBody)
+{
+    QJsonObject a, b;
+    if (!hostBodyObject(oldHostBody, a) || !hostBodyObject(newHostBody, b)) return true;
+    return hostObjectsNeedRestart(a, b);
+}
+
+bool Config::hostChangeNeedsRestart(const AppConfig& before, const AppConfig& after)
+{
+    QJsonObject a, b;
+    writeHostConfig(before, a);
+    writeHostConfig(after, b);
+    return hostObjectsNeedRestart(a, b);
 }
 
 bool Config::isBindableCommand(const std::string& cmd)

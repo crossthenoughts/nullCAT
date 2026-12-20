@@ -306,6 +306,60 @@ int main()
         approx(mean(h.chan(2, 72000, 96000)), 0.0, 0.01, "S-5 the clipped channel carries no DC");
     }
 
+    // ---- S-5b ---- the gain is a setting (the sound card's level): taken
+    // while the card plays (gliding, never a step), applied after the clip
+    // as the card's own volume would be, held to 0..1, and kept when the
+    // card is configured again (a card lost and reopened), as its shaping is.
+    {
+        const auto tone = [](double t, double* s) { s[0] = 0.6 * std::sin(2 * kPi * 40.0 * t); s[1] = s[0]; };
+        Harness h(2000.0, 48000.0, 2); prime(h);
+        h.run(48000, tone);
+        approx(peak(h.chan(0, 24000, 48000)), 0.6, 0.02, "S-5b a channel plays at full before its gain is set");
+        h.dsp.setGain(0, 0.25);                    // while it plays
+        h.run(48000, tone);
+        approx(peak(h.chan(0, 72000, 96000)), 0.15, 0.01, "S-5b a gain set while it plays is taken (0.6 at 0.25 is 0.15)");
+        approx(peak(h.chan(1, 72000, 96000)), 0.6, 0.02, "S-5b ...on that channel alone");
+        // Configured again, as a reopen does. With the gain reset in
+        // configure() the card came back at full: 0.6 here, not 0.15.
+        h.dsp.configure(2000.0, 48000.0, 2); prime(h);
+        h.out.clear();
+        h.run(96000, tone);
+        approx(peak(h.chan(0, 72000, 96000)), 0.15, 0.01, "S-5b the gain is kept across configure() (a card reopened stays at its level)");
+        approx(h.dsp.gain(0), 0.25, 1e-6, "S-5b gain() reads it back");
+        h.dsp.setGain(0, std::nan(""));
+        approx(h.dsp.gain(0), 0.25, 1e-6, "S-5b not a number leaves the gain as it was");
+        h.dsp.setGain(0, -3.0);  approx(h.dsp.gain(0), 0.0, 1e-9, "S-5b a gain under 0 is 0");
+        h.dsp.setGain(0, 1.5);   approx(h.dsp.gain(0), 1.0, 1e-9, "S-5b a gain over 1 is 1 (it only turns a channel down)");
+        h.dsp.setGain(9, 0.5);   check(h.dsp.gain(9) == 0.0 && h.dsp.gain(-1) == 0.0, "S-5b a channel that is not there takes none and reads 0");
+
+        // After the clip: an overdriven input at 0.5 peaks at 0.5, half of
+        // what it peaks at at full. With the level before the clip (3.0 at
+        // 0.5 is 1.5, then clipped) it came out near 1.
+        Harness o(2000.0, 48000.0, 1); prime(o);
+        o.dsp.setGain(0, 0.5);
+        o.run(96000, [](double t, double* s) { s[0] = 3.0 * std::sin(2 * kPi * 40.0 * t); });
+        const double po = peak(o.chan(0, 72000, 96000));
+        std::printf("  S-5b an overdriven input at level 0.5 peaks at %.4f\n", po);
+        check(po > 0.49 && po <= 0.5 + 1e-6, "S-5b the level is after the clip: an overdriven input at 0.5 peaks at 0.5");
+
+        // A changed level glides in. A 40 Hz tone of 0.6 moves 0.003 a
+        // sample at most; the level taken at once (1 to 0.25, changed here
+        // at the tone's peak) is one step of 0.45.
+        const auto cosTone = [](double t, double* s) { s[0] = 0.6 * std::cos(2 * kPi * 40.0 * t); };
+        Harness g(2000.0, 48000.0, 1); prime(g);
+        g.run(48000, cosTone);
+        g.dsp.setGain(0, 0.25);
+        g.run(48000, cosTone);
+        const std::vector<double> gv = g.chan(0, 47000, 96000);
+        double step = 0.0, atChange = 0.0;
+        for (size_t i = 1; i < gv.size(); ++i) step = std::max(step, std::fabs(gv[i] - gv[i - 1]));
+        if (gv.size() > 1000) atChange = std::fabs(gv[999]);   // the last sample before the change
+        std::printf("  S-5b across a level change 1 to 0.25: the tone at %.3f when it changes, the largest move between two samples %.5f\n", atChange, step);
+        check(atChange > 0.5, "S-5b (the level changes near the tone's peak, where a step would show)");
+        check(step < 0.01, "S-5b a changed level glides in: no step in the output");
+        approx(peak(g.chan(0, 86400, 96000)), 0.15, 0.005, "S-5b ...and lands on the level (0.6 at 0.25)");
+    }
+
     // ---- S-6 ----
     {
         // The target: ~12 ms at 2 kHz (24-25 samples), at least 2.5 device

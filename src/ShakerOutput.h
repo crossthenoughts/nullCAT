@@ -118,7 +118,10 @@ public:
         }
         m_pushesInFlight.fetch_sub(1, std::memory_order_release);
     }
-    void setGain(int channel, double g) { m_dsp.setGain(channel, g); }
+    // Any thread, while the card plays (ShakerDsp holds it atomically).
+    // Kept across a reopen.
+    void   setGain(int channel, double g) { m_dsp.setGain(channel, g); }
+    double gain(int channel) const        { return m_dsp.gain(channel); }
     // Web/main thread: a channel's shaping and the editor's test signals
     // (ShakerDsp stages them; the audio thread never waits). Kept across a
     // reopen.
