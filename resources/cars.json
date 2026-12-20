@@ -521,7 +521,8 @@
     "clutchHz": 9,
     "lug": 0.7,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -615,7 +616,8 @@
     "clutchHz": 8,
     "lug": 0.8,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 40,
@@ -662,7 +664,8 @@
     "clutchHz": 8,
     "lug": 0.8,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 40,
@@ -709,7 +712,8 @@
     "clutchHz": 7,
     "lug": 0.9,
     "lugHz": 4,
-    "jitter": 0.3
+    "jitter": 0.3,
+    "driven": 1
    },
    "abs": {
     "ampPct": 0,
@@ -756,7 +760,8 @@
     "clutchHz": 7,
     "lug": 0.9,
     "lugHz": 4,
-    "jitter": 0.3
+    "jitter": 0.3,
+    "driven": 1
    },
    "abs": {
     "ampPct": 0,
@@ -803,7 +808,8 @@
     "clutchHz": 8,
     "lug": 0.9,
     "lugHz": 4,
-    "jitter": 0.3
+    "jitter": 0.3,
+    "driven": 1
    },
    "abs": {
     "ampPct": 0,
@@ -850,7 +856,8 @@
     "clutchHz": 8,
     "lug": 0.7,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 40,
@@ -897,7 +904,8 @@
     "clutchHz": 9,
     "lug": 0.7,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 40,
@@ -3388,7 +3396,8 @@
     "clutchHz": 8,
     "lug": 0.8,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 40,
@@ -3435,7 +3444,8 @@
     "clutchHz": 8,
     "lug": 0.7,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -3482,7 +3492,8 @@
     "clutchHz": 10,
     "lug": 0.6,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 0,
@@ -3529,7 +3540,8 @@
     "clutchHz": 10,
     "lug": 0.4,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -3811,7 +3823,8 @@
     "clutchHz": 13,
     "lug": 0.3,
     "lugHz": 8,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -4281,7 +4294,8 @@
     "clutchHz": 9,
     "lug": 0.5,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -4375,7 +4389,8 @@
     "clutchHz": 9,
     "lug": 0.6,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -4422,7 +4437,8 @@
     "clutchHz": 11,
     "lug": 0.5,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 0,
@@ -4469,7 +4485,8 @@
     "clutchHz": 9,
     "lug": 0.6,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -4798,7 +4815,8 @@
     "clutchHz": 10,
     "lug": 0.5,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -4845,7 +4863,8 @@
     "clutchHz": 10,
     "lug": 0.4,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -5691,7 +5710,8 @@
     "clutchHz": 11,
     "lug": 0.5,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 0,
@@ -6020,7 +6040,8 @@
     "clutchHz": 10,
     "lug": 0.4,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -6161,7 +6182,8 @@
     "clutchHz": 8,
     "lug": 0.5,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -7007,7 +7029,8 @@
     "clutchHz": 9,
     "lug": 0.5,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -7054,7 +7077,8 @@
     "clutchHz": 8,
     "lug": 0.5,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -7195,7 +7219,8 @@
     "clutchHz": 8,
     "lug": 0.5,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -7242,7 +7267,8 @@
     "clutchHz": 8,
     "lug": 0.5,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -7524,7 +7550,8 @@
     "clutchHz": 10,
     "lug": 0.4,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -7618,7 +7645,8 @@
     "clutchHz": 10,
     "lug": 0.5,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 40,
@@ -7665,7 +7693,8 @@
     "clutchHz": 11,
     "lug": 0.5,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 40,
@@ -8229,7 +8258,8 @@
     "clutchHz": 10,
     "lug": 0.4,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -12929,7 +12959,8 @@
     "clutchHz": 8,
     "lug": 0.8,
     "lugHz": 5,
-    "jitter": 0.3
+    "jitter": 0.3,
+    "driven": 1
    },
    "abs": {
     "ampPct": 0,
@@ -13119,7 +13150,8 @@
     "clutchHz": 8,
     "lug": 0.8,
     "lugHz": 5,
-    "jitter": 0.3
+    "jitter": 0.3,
+    "driven": 1
    },
    "abs": {
     "ampPct": 0,
@@ -13166,7 +13198,8 @@
     "clutchHz": 8,
     "lug": 0.8,
     "lugHz": 5,
-    "jitter": 0.3
+    "jitter": 0.3,
+    "driven": 1
    },
    "abs": {
     "ampPct": 0,
@@ -13307,7 +13340,8 @@
     "clutchHz": 8,
     "lug": 0.7,
     "lugHz": 5,
-    "jitter": 0.3
+    "jitter": 0.3,
+    "driven": 1
    },
    "abs": {
     "ampPct": 0,
@@ -13354,7 +13388,8 @@
     "clutchHz": 8,
     "lug": 0.7,
     "lugHz": 5,
-    "jitter": 0.3
+    "jitter": 0.3,
+    "driven": 1
    },
    "abs": {
     "ampPct": 0,
@@ -13495,7 +13530,8 @@
     "clutchHz": 9,
     "lug": 0.7,
     "lugHz": 5,
-    "jitter": 0.25
+    "jitter": 0.25,
+    "driven": 1
    },
    "abs": {
     "ampPct": 0,
@@ -13871,7 +13907,8 @@
     "clutchHz": 8,
     "lug": 0.7,
     "lugHz": 5,
-    "jitter": 0.3
+    "jitter": 0.3,
+    "driven": 1
    },
    "abs": {
     "ampPct": 0,
@@ -13918,7 +13955,8 @@
     "clutchHz": 8,
     "lug": 0.7,
     "lugHz": 5,
-    "jitter": 0.3
+    "jitter": 0.3,
+    "driven": 1
    },
    "abs": {
     "ampPct": 0,
@@ -14012,7 +14050,8 @@
     "clutchHz": 9,
     "lug": 0.6,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -14059,7 +14098,8 @@
     "clutchHz": 9,
     "lug": 0.6,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -14106,7 +14146,8 @@
     "clutchHz": 8,
     "lug": 0.7,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 40,
@@ -14153,7 +14194,8 @@
     "clutchHz": 8,
     "lug": 0.7,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 40,
@@ -14200,7 +14242,8 @@
     "clutchHz": 8,
     "lug": 0.7,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 40,
@@ -14247,7 +14290,8 @@
     "clutchHz": 8,
     "lug": 0.7,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 40,
@@ -18947,7 +18991,8 @@
     "clutchHz": 11,
     "lug": 0.5,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -20169,7 +20214,8 @@
     "clutchHz": 8,
     "lug": 0.6,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 40,
@@ -20545,7 +20591,8 @@
     "clutchHz": 11,
     "lug": 0.5,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 0,
@@ -20592,7 +20639,8 @@
     "clutchHz": 11,
     "lug": 0.5,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 0,
@@ -20639,7 +20687,8 @@
     "clutchHz": 11,
     "lug": 0.5,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 0,
@@ -20686,7 +20735,8 @@
     "clutchHz": 11,
     "lug": 0.5,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 0,
@@ -20780,7 +20830,8 @@
     "clutchHz": 10,
     "lug": 0.4,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 2
    },
    "abs": {
     "ampPct": 40,
@@ -22003,7 +22054,8 @@
     "clutchHz": 10,
     "lug": 0.5,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 1
    },
    "abs": {
     "ampPct": 40,
@@ -37498,7 +37550,8 @@
     "clutchHz": 10,
     "lug": 0.5,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 0
    },
    "abs": {
     "ampPct": 0,
@@ -43384,7 +43437,8 @@
     "clutchHz": 10,
     "lug": 0.5,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 0
    },
    "abs": {
     "ampPct": 0,
@@ -50276,7 +50330,8 @@
     "clutchHz": 10,
     "lug": 0.4,
     "lugHz": 6,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 0
    },
    "abs": {
     "ampPct": 40,
@@ -63283,7 +63338,8 @@
     "clutchHz": 8,
     "lug": 0.6,
     "lugHz": 5,
-    "jitter": 0.2
+    "jitter": 0.2,
+    "driven": 0
    },
    "abs": {
     "ampPct": 40,
@@ -67751,7 +67807,7 @@
     "ampPct": 0,
     "freqHz": 15
    },
-   "notes": "1.6 litre naturally aspirated four, sequential, front drive. Feel values from the Peugeot 306 Maxi."
+   "notes": "The LADA Kalina RC of the Russian Rally Cup (2013 on): 1.6 litre 16-valve naturally aspirated four, about 155 hp at 6500 rpm, five-speed dog box on an H-pattern, front drive. Feel values from the Peugeot 306 Maxi."
   },
   "rbr:Renault Clio IV R3T": {
    "name": "Renault Clio IV R3T",

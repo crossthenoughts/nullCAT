@@ -58,6 +58,27 @@ middle number carries breaking changes and the last carries fixes.
   The Mercedes-AMG GT4 (Competizione and Automobilista 2) has the GT3's
   six-speed sequential, not a dual clutch. An entry of your own for one
   of these cars is not touched.
+- **Car table: 52 older cars now say which wheels the engine drives.**
+  The Assetto Corsa and Automobilista 2 entries were written before an
+  entry could say it, so a front- or four-wheel-drive car read as
+  rear-driven and the diff's clunk at walking pace watched the wrong axle.
+  Front: in Assetto Corsa the Abarth 500 and 595, the Giulietta QV and
+  MiTo QV, the Audi TT Cup and TT RS (VLN); in Automobilista 2 the Uno,
+  Gol and Passat classics, the Polo and Virtus, the MINI Cooper JCW and
+  the Clio Cup. All four: in Assetto Corsa the Audi Sport quattro, S1 and
+  R8 V10 Plus, the Alfa Romeo 155 TI V6, the Gallardo SL, Huracan
+  Performante, Aventador SV and Sesto Elemento, the Skyline R34 and GT-R
+  NISMO, the RUF RT12 R AWD, the Celica ST185, the Levante and the 911
+  Turbo S, Cayenne, Macan and Panamera; in Automobilista 2 the Lancer R
+  and RS, the Audi V8 quattro, the four rallycross cars and the Veneno. A
+  hybrid whose front axle is electric alone still reads as rear. Taken
+  from the games' own drive tags and car pages, not from driving each car.
+  Left as they were, because what was found does not agree or the car
+  itself is in doubt: the Gallardo SL Step3 and the VRC Auriel 90 GTO.
+- **Richard Burns Rally: the Lada Kalina RC2 is described as what it
+  is**, the LADA Kalina RC of the Russian Rally Cup, with a five-speed dog
+  box on an H-pattern where the entry said sequential. Its settings are
+  unchanged.
 - **A change of game is noticed when the sender names no car.** What
   nullCAT learns about a game's sender (the Road tile's chassis signs and
   how often the suspension arrives, and now the way it counts its turn

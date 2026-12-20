@@ -889,6 +889,48 @@ private slots:
         QCOMPARE(t.find("Richard Burns Rally", "Ford Escort Mk V RS Cosworth GrpA").key, std::string("rbr:Ford Escort Mk V RS Cosworth GrpA"));
     }
 
+    // Which wheels the engine drives, in the entries written before the
+    // table could say so (they all read as rear-driven): the front-drivers
+    // and the four-wheel-drive cars say it now, the rear-drivers beside them
+    // and the hybrids with an electric front axle still read as rear, and a
+    // newer entry that takes its feel from one of them keeps its own wheels.
+    void shippedTable_drivenWheelsOfTheOlderEntries()
+    {
+        QFile f(QString(NULLCAT_SOURCE_DIR) + "/resources/cars.json");
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QJsonObject cars = QJsonDocument::fromJson(f.readAll()).object().value("cars").toObject();
+        QVERIFY(cars.size() >= 1440);
+        const auto driven = [&cars](const char* key) {
+            if (!cars.contains(key)) return -1.0;
+            return cars.value(key).toObject().value("driveline").toObject().value("driven").toDouble(0.0);
+        };
+        for (const char* k : { "ac:abarth500", "ac:ks_abarth_595ss_s2", "ac:alfa_romeo_giulietta_qv", "ac:ks_alfa_mito_qv", "ac:ks_audi_tt_cup",
+                               "ams2:Copa Uno", "ams2:Gol Classic B", "ams2:Passat Hot Cars", "ams2:Volkswagen Virtus GTS", "ams2:MINI Cooper JCW" })
+            QVERIFY2(driven(k) == 1.0, k);
+        for (const char* k : { "ac:ks_audi_sport_quattro", "ac:ks_audi_sport_quattro_rally", "ac:ks_nissan_gtr", "ac:ks_nissan_skyline_r34",
+                               "ac:ks_ruf_rt12r_awd", "ac:ks_toyota_celica_st185", "ac:ks_porsche_991_turbo_s",
+                               "ams2:Mitsubishi Lancer R", "ams2:Audi V8 quattro DTM", "ams2:Volkswagen Polo RX", "ams2:Lamborghini Veneno Roadster" })
+            QVERIFY2(driven(k) == 2.0, k);
+        // Rear: the plain ones, the rear-drive twins of the cars above, the
+        // racer built on a front-drive road car's name, and the hybrids.
+        for (const char* k : { "ac:ks_mazda_787b", "ac:ks_ruf_rt12r", "ac:ks_nissan_gtr_gt3", "ac:ks_lamborghini_huracan_st", "ac:ks_maserati_quattroporte",
+                               "ac:ks_porsche_918_spyder", "ac:ks_porsche_919_hybrid_2016", "ac:ks_toyota_ts040", "ac:ks_audi_r18_etron_quattro",
+                               "ams2:Copa Montana", "ams2:Audi R8 V10 GT", "ams2:Lamborghini Revuelto", "ams2:Copa Fusca" })
+            QVERIFY2(driven(k) == 0.0, k);
+        // Newer entries that borrow the feel of a front- or four-wheel-drive
+        // entry and are rear-driven themselves.
+        for (const char* k : { "pcars:BMW 320 TC", "pcars2:BMW 320 TC (E90)", "pcars2:Porsche Carrera GT", "iracing:bmwm2g87" })
+            QVERIFY2(driven(k) == 0.0, k);
+        // ...and one that is the same wheels as its base says so still.
+        QCOMPARE(driven("iracing:rufrt12r awd"), 2.0);
+        QCOMPARE(driven("rbr:Lada Kalina RC2 GrpA"), 1.0);
+        for (auto it = cars.begin(); it != cars.end(); ++it)
+        {
+            const double d = it.value().toObject().value("driveline").toObject().value("driven").toDouble(0.0);
+            QVERIFY2(d == 0.0 || d == 1.0 || d == 2.0, qPrintable(it.key()));
+        }
+    }
+
     void shippedTable_parses()
     {
         const QString path = QString(NULLCAT_SOURCE_DIR) + "/resources/cars.json";
