@@ -934,8 +934,10 @@ corner (route it with a part like Road).
   stone is a thump; the higher, the more it is a tick. Raise it until a
   stone reads as a tick on your shakers: that depends on the shakers and
   where they are mounted. It is not one of a car's settings, so a car's
-  entry or its type leaves it as you set it; a profile keeps its own, as
-  it does every setting. A seat actuator is not affected. A raised pitch
+  entry leaves it as you set it. The Rally gravel starting point sets it
+  to 120 (where stones read as gravel on seat shakers), the other types
+  leave it; a profile keeps its own, as it does every setting. A seat
+  actuator is not affected. A raised pitch
   needs a fast loop: at 500 Hz it is held to about 97.
 - **load follow** (0, off): how far each stone follows how hard its tyre
   presses on the ground. At 1 a stone in a compression strikes up to 1.6

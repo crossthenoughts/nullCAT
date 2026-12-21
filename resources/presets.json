@@ -63,7 +63,7 @@
         "kerb":    { "fullMm": 13 },
         "wheels":  { "balance": 1.2, "judder": 0.5 },
         "impacts": { "freqHz": 30, "durMs": 80 },
-        "surface": { "assume": 1, "stones": 0.9 }
+        "surface": { "assume": 1, "stones": 0.9, "tickHz": 120 }
       }
     },
     "Rally tarmac": {

@@ -222,16 +222,25 @@ private slots:
             QVERIFY2(pr.haptics.contains("beltFullG"), pr.name.c_str());
             QVERIFY2(pr.haptics.value("surface").toObject().contains("assume"), pr.name.c_str());
             QCOMPARE(pr.haptics.value("surface").toObject().value("assume").toDouble(), pr.name == "Rally gravel" ? 1.0 : 0.0);
-            // The stones' pitch (tick hz) suits the shakers, not the car: no
-            // type sets it, and applying a type over a rig that has set its
-            // own leaves it where it was.
-            QVERIFY2(!pr.haptics.value("surface").toObject().contains("tickHz"), pr.name.c_str());
-            // Load follow and spin follow are the rig's taste too: no type sets them.
-            QVERIFY2(!pr.haptics.value("surface").toObject().contains("loadFollow")
-                     && !pr.haptics.value("surface").toObject().contains("spinFollow"), pr.name.c_str());
+            // The stones' pitch (tick hz) suits the shakers more than the
+            // car: Rally gravel alone starts it at 120 (where stones read as
+            // gravel on seat shakers, 2026-12-21); every other type leaves a
+            // rig's own where it was.
             AppConfig rig; rig.hapticsSurface.tickHz = 180.0;
             Config::readHapticsObject(pr.haptics, rig);
-            QVERIFY2(rig.hapticsSurface.tickHz == 180.0, pr.name.c_str());
+            if (pr.name == "Rally gravel")
+            {
+                QCOMPARE(pr.haptics.value("surface").toObject().value("tickHz").toDouble(), 120.0);
+                QCOMPARE(rig.hapticsSurface.tickHz, 120.0);
+            }
+            else
+            {
+                QVERIFY2(!pr.haptics.value("surface").toObject().contains("tickHz"), pr.name.c_str());
+                QVERIFY2(rig.hapticsSurface.tickHz == 180.0, pr.name.c_str());
+            }
+            // Load follow and spin follow are the rig's taste: no type sets them.
+            QVERIFY2(!pr.haptics.value("surface").toObject().contains("loadFollow")
+                     && !pr.haptics.value("surface").toObject().contains("spinFollow"), pr.name.c_str());
             for (auto it = pr.haptics.begin(); it != pr.haptics.end(); ++it)
             {
                 if (it.key() == "beltFullG")

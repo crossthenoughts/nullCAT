@@ -41,11 +41,12 @@ middle number carries breaking changes and the last carries fixes.
   as a thump on the rig it was tuned on. *tick hz* (30 to 250, 85 as
   before) sets the pitch the stones ring around, each one a little under
   or over it: raise it until a stone reads as a tick on your shakers. It
-  is not one of a car's settings, so a car's entry or type leaves it
-  alone (a profile carries it, as it does every setting). Seat actuators
-  are not affected. A raised pitch needs a fast loop: at 500 Hz it is
-  held to about 97. Nothing changes until you move it. A raised pitch has
-  not been felt on shakers yet.
+  is not one of a car's settings, so a car's entry leaves it alone (a
+  profile carries it, as it does every setting). The Rally gravel
+  starting point sets it to 120, where stones read as gravel on seat
+  shakers; the other types leave it. Seat actuators are not affected. A
+  raised pitch needs a fast loop: at 500 Hz it is held to about 97.
+  Otherwise nothing changes until you move it.
 - **A level for each shaker sound card.** Each card now has a *level*
   (0 to 1, 1 as before) beside its channel count: on the Pi in the web
   page under Setup, Shakers / audio; on the PC in Application Settings.

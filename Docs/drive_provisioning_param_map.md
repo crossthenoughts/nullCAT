@@ -77,10 +77,15 @@ Other groups: `0x2040`→U40 (monitor, read-only), `0x2022`→R22 (hidden until 
   auto-computed from fixed stiffness (10) + inertia 100 then frozen (`C00.04` 1→0, auto→manual).
   Uniform, so clone-safe. (The drive's inertia auto-ID, F30.10, is a motion-producing drive
   function and is not part of the nullCAT tune.)
-- **Encoder fault tolerance anomaly:** the fresh dump confirms a new drive ships `C06.1C`
-  (`0x2006:1d`) at the default **3** (ESI range 0-88). The reference drive carries an out-of-spec
-  **900** -- a non-factory modification of unknown origin, possibly masking encoder-comms glitches.
-  Do NOT clone it; leave new drives at 3.
+- **`C06.1C` (`0x2006:1d`) ships at 900: leave it alone.** Every drive read so far holds 900
+  here: all four in the fresh dump (`drive-reference/drive_dump_fresh.txt`, the factory-fresh
+  slave 4 among them) and all seven units read on 2026-12-16, an unused JSS-branded unit
+  (firmware V513) among them. 900 is how these drives ship, not a change. The ESI file, the A6
+  manual and the V512 firmware's own dictionary call the entry "encoder communication fault
+  tolerance" with a range of 0 to 88 and a default of 3, which cannot hold the value the drives
+  ship with; the V513 firmware calls the same entry "driver high temperature warning threshold",
+  which 900 fits (90.0 degrees). Do not clone it, and do not set it to the ESI's 3: if it is the
+  temperature warning, 3 is 0.3 degrees. nullCAT's provisioning never writes it.
 - **Exclude from any clone (hardware identity, not settings):** `C20.00/01/09` motor model+rating
   (`0x2020:01/02/0a`), `C21.00` driver model (`0x2021:01`), `C13.01` station alias (`0x2013:02`).
   ESI "defaults" there are generic placeholders; the drive reports its real hardware.
@@ -266,7 +271,7 @@ Note: a few "Changed=yes" rows are display-format artifacts (hex vs decimal / si
 | C06.13 | `0x2006:0x14` | Motor locked rotor detection time | UNSIGNED16 | 0..3000 | 200 | 200 |  |
 | C06.14 | `0x2006:0x15` | Motor locked rotor speed detection | UNSIGNED16 | 0..1000 | 10 | 10 |  |
 | C06.15 | `0x2006:0x16` | Output phase loss detection is enabled | UNSIGNED16 | 0..1 | 0 | 0 |  |
-| C06.1C | `0x2006:0x1d` | Encoder communication fault tolerance th | UNSIGNED16 | 0..88 | 3 | 900 | **yes** |
+| C06.1C | `0x2006:0x1d` | Encoder communication fault tolerance th | UNSIGNED16 | 0..88 | 3 | 900 | no: every drive ships at 900; the ESI's name, range and default do not fit it (see the note above) |
 | C06.20 | `0x2006:0x21` | Runaway protection selection | UNSIGNED16 | 0..1 | 1 | 1 | **torque axes: 0** (profile `torqueOnly[]`; a back-driven CST belt trips Er06.0 runaway protection otherwise, manual p181; the panel write is the hardware-proven path, the provisioner's SDO write is unverified on hardware) |
 | C10.00 | `0x2010:0x01` | Homing Enable | UNSIGNED16 | 0..3 | 0 | 0 |  |
 | C10.08 | `0x2010:0x09` | Homing duration limit | UNSIGNED32 | 0..65535 | 60000 | 60000 |  |
