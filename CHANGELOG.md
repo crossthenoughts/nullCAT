@@ -97,6 +97,9 @@ middle number carries breaking changes and the last carries fixes.
   already did.
 
 ### Fixed
+- **Blank fields on the System page.** NIC, Web bind, Telemetry bind and
+  Log file showed as white boxes with their text unreadable (since the
+  0.9.10 page). They now look like the page's other fields.
 - **Car table: 18 entries put right.** The GTE cars (and the ALMS GT2
   M3) were marked as having ABS; the real cars have traction control and
   no ABS, so their ABS tile is now off: in Assetto Corsa the Corvette

@@ -403,7 +403,16 @@ try {
     return r;
   });
 
+  // Every text field takes the page's field style: one written without a
+  // type fell through to the browser's white box with the page's light
+  // text on it (the System page's NIC, bind and log file fields read
+  // blank).
+  const whiteFields = await page.evaluate(() => [...document.querySelectorAll('input')]
+    .filter(e => !['checkbox', 'radio', 'range', 'hidden', 'button', 'submit', 'file', 'color'].includes((e.getAttribute('type') || 'text').toLowerCase()))
+    .filter(e => getComputedStyle(e).backgroundColor === 'rgb(255, 255, 255)')
+    .map(e => e.id || e.outerHTML.slice(0, 60)));
   const fails = [];
+  if (whiteFields.length) fails.push('text fields drawn as the browser\'s white box (their text unreadable): ' + JSON.stringify(whiteFields));
   if (!(noFlag.hap && noFlag.tiles > 0)) fails.push('force devices tickbox off: the Haptics panel went with it ' + JSON.stringify(noFlag));
   if (noFlag.dev)               fails.push('force devices tickbox off: the Devices section is still shown');
   if (!(why.none.shown && why.none.warn && /No effect is routed to a shaker yet/.test(why.none.text)))
